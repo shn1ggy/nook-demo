@@ -5632,3 +5632,12 @@ html.phone .vbar.is-compact > .vtoolbar.compact { flex-wrap: wrap; }
 .tb-rec { width: 14px; height: 14px; border-radius: 50%; background: #e5534b; animation: tbrec 1.4s ease-in-out infinite; }
 @keyframes tbrec { 50% { opacity: .45; } }
 @media (prefers-reduced-motion: reduce) { .tb-rec { animation: none; } }
+/* phone viewer: the picture flying in from the page (and back) */
+.mvp-fly { position: fixed; z-index: 5001; object-fit: contain; pointer-events: none; transition-timing-function: cubic-bezier(.2, .8, .2, 1) !important; }
+html.phone .overlay.mv.mvp { transition: background-color .3s; }
+html.phone .overlay.mv.mvp > :not(.mvp-stage) { transition: opacity .25s; }
+html.phone .overlay.mv.mvp.mvp-opening { background: rgba(0,0,0,0); }
+html.phone .overlay.mv.mvp.mvp-opening > * { opacity: 0; }
+html.phone .overlay.mv.mvp.mvp-opening .mvp-stage { visibility: hidden; }
+html.phone .overlay.mv.mvp.mvp-leaving { background: rgba(0,0,0,0); pointer-events: none; }
+html.phone .overlay.mv.mvp.mvp-leaving > * { opacity: 0; }

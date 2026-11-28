@@ -47,10 +47,10 @@ export function revealMedia(ctx, p) {
 }
 const revealLabel = (ctx) => ctx.ws.storage.remote ? 'Show in Dropbox' : /Mac/i.test(navigator.platform) ? 'Show in Finder' : 'Show in folder';
 /** right-click (long-press on the phone) on a photo, video or PDF */
-export function mediaMenu(ctx, items, i, at) {
+export function mediaMenu(ctx, items, i, at, from) {
     const it = items[i];
     menu(at, [
-        { label: 'Open', icon: menuIcon('eye'), hint: phone() ? undefined : 'Space', run: () => openViewer(ctx, items, i) },
+        { label: 'Open', icon: menuIcon('eye'), hint: phone() ? undefined : 'Space', run: () => openViewer(ctx, items, i, from) },
         { label: 'Open in new tab', icon: menuIcon('external'), run: () => openMediaInTab(ctx, it.path) },
         { label: 'Download', icon: menuIcon('download'), run: () => void downloadMedia(ctx, it.path) },
         ...(ctx.ws.storage.reveal ? [{ label: revealLabel(ctx), icon: menuIcon('folder'), run: () => revealMedia(ctx, it.path) }] : []),
@@ -59,7 +59,8 @@ export function mediaMenu(ctx, items, i, at) {
     ]);
 }
 /** the viewer over the page */
-export function openViewer(ctx, items, at) {
+/** `from`: the picture or video it was opened from – on the phone it grows out of it, and shrinks back into it on close */
+export function openViewer(ctx, items, at, from) {
     if (!items.length)
         return;
     // a song: the music player (it keeps playing when closed); its folder's songs are the queue
@@ -69,7 +70,7 @@ export function openViewer(ctx, items, at) {
         return;
     }
     if (phone()) {
-        phoneViewer(ctx, items, at);
+        phoneViewer(ctx, items, at, from);
         return;
     }
     let i = Math.max(0, Math.min(at, items.length - 1));
@@ -205,7 +206,41 @@ export async function shareMedia(ctx, p) {
         toast(e.message);
     }
 }
-function phoneViewer(ctx, items, at) {
+/** a stand-in for the picture while it flies: the same picture, fixed on top of everything (a video: its current frame) */
+function flyer(src) {
+    let el;
+    if (src instanceof HTMLImageElement) {
+        if (!src.complete || !src.naturalWidth)
+            return null;
+        el = h('img', { src: src.currentSrc || src.src, alt: '' });
+    }
+    else {
+        if (!src.videoWidth)
+            return null;
+        const c = h('canvas', { width: src.videoWidth, height: src.videoHeight });
+        try {
+            c.getContext('2d').drawImage(src, 0, 0);
+        }
+        catch {
+            return null;
+        }
+        el = c;
+    }
+    el.className = 'mvp-fly';
+    return el;
+}
+const natural = (m) => (m instanceof HTMLImageElement ? [m.naturalWidth, m.naturalHeight] : [m.videoWidth, m.videoHeight]);
+/** moves the stand-in from one box to another; resolves when it is there */
+function fly(el, a, b, ms) {
+    Object.assign(el.style, { left: `${a.left}px`, top: `${a.top}px`, width: `${a.width}px`, height: `${a.height}px` });
+    document.body.appendChild(el);
+    void el.offsetWidth;
+    el.style.transition = `left ${ms}ms, top ${ms}ms, width ${ms}ms, height ${ms}ms`;
+    Object.assign(el.style, { left: `${b.left}px`, top: `${b.top}px`, width: `${b.width}px`, height: `${b.height}px` });
+    return new Promise((done) => setTimeout(done, ms + 20));
+}
+const visible = (r) => r.width > 4 && r.bottom > 0 && r.top < innerHeight;
+function phoneViewer(ctx, items, at, from) {
     let i = Math.max(0, Math.min(at, items.length - 1));
     const many = items.length > 1;
     const name = h('span', { class: 'mvp-name' }), meta = h('small', { class: 'mvp-meta' });
@@ -663,7 +698,7 @@ function phoneViewer(ctx, items, at) {
             close();
         }
     };
-    function close() {
+    let close = function () {
         cleanup?.();
         song.pause();
         song.removeAttribute('src');
@@ -678,10 +713,50 @@ function phoneViewer(ctx, items, at) {
         catch { /* fine */ }
         box.remove();
         document.removeEventListener('keydown', key, true);
-    }
+    };
+    const first = items[i];
+    const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    /** closing: back into the picture it came from (when it is still that one, and on screen) – else just gone */
+    const shut = close;
+    close = () => {
+        const src = from, cur = zoomEl;
+        const back = !calm && src?.isConnected && items[i] === first && cur ? flyer(cur) : null;
+        const to = src?.getBoundingClientRect();
+        if (!back || !to || !visible(to)) {
+            shut();
+            return;
+        }
+        const r = cur.getBoundingClientRect();
+        box.classList.add('mvp-leaving');
+        void fly(back, r, to, 260).then(() => { back.remove(); });
+        setTimeout(shut, 200);
+    };
     document.body.append(box);
     document.addEventListener('keydown', key, true);
     show();
+    // opening: the picture grows out of the page into its place on the black screen (as in Photos)
+    const flyFrom = from && !calm ? from.getBoundingClientRect() : null;
+    const stand = flyFrom && visible(flyFrom) ? flyer(from) : null;
+    if (stand && flyFrom) {
+        const [nw, nh] = natural(from);
+        const k = Math.min(1, innerWidth / nw, innerHeight / nh); // as the viewer shows it: fitted, never larger than it is
+        const w = nw * k, hh = nh * k;
+        box.classList.add('mvp-opening');
+        void fly(stand, flyFrom, { left: (innerWidth - w) / 2, top: (innerHeight - hh) / 2, width: w, height: hh }, 300).then(() => {
+            box.classList.remove('mvp-opening');
+            // the stand-in goes once the viewer's own picture is there (it may still be loading)
+            const ready = Date.now();
+            const gone = () => {
+                const m = zoomEl;
+                const ok = m && (m instanceof HTMLImageElement ? m.complete && m.naturalWidth > 0 : m.readyState >= 2);
+                if (ok || Date.now() - ready > 1500)
+                    requestAnimationFrame(() => stand.remove());
+                else
+                    setTimeout(gone, 50);
+            };
+            gone();
+        });
+    }
 }
 // ---------- songs: shuffle, repeat and speed stay as you left them; the waveform of each song once ----------
 const MODE = 'nook:play-mode';

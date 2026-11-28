@@ -835,7 +835,7 @@ export class Editor {
             walk(this.blocks);
             return { blocks, items: blocks.map((x) => ({ path: x.src, remove: this.readonly ? undefined : () => this.removeBlock(x) })) };
         };
-        const open = () => { const { blocks, items } = list(); openViewer(this.ctx, items, Math.max(0, blocks.indexOf(b))); };
+        const open = () => { const { blocks, items } = list(); openViewer(this.ctx, items, Math.max(0, blocks.indexOf(b)), holder.querySelector('img, video') ?? undefined); };
         const phone = () => document.documentElement.classList.contains('phone');
         if (kind === 'img') {
             holder.addEventListener('click', (e) => { if (phone()) {
@@ -847,7 +847,7 @@ export class Editor {
                 open();
             } });
         }
-        const menuAt = (x, y) => { const { blocks, items } = list(); mediaMenu(this.ctx, items, Math.max(0, blocks.indexOf(b)), { x, y }); };
+        const menuAt = (x, y) => { const { blocks, items } = list(); mediaMenu(this.ctx, items, Math.max(0, blocks.indexOf(b)), { x, y }, holder.querySelector('img, video') ?? undefined); };
         holder.addEventListener('contextmenu', (e) => { e.preventDefault(); e.stopPropagation(); menuAt(e.clientX, e.clientY); });
         // the phone: holding a picture or video gives its menu (iOS has no right-click)
         let t, x0 = 0, y0 = 0, held = false;
