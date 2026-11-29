@@ -6,7 +6,7 @@ import { aggregate, countRoots, nestRows, ruleColors, takeRoots } from '../works
 import { stepsOf, COLORS, fmtNumber, h, svgIcon, ICONS } from '../util.js';
 import { rowMenu } from './rowmenu.js';
 import { gripEl, groupDrop, reorderable, selectable, isRowSelected, selectAll, subOpen, toggleSub } from './rowselect.js';
-import { menu, closePop, menuIcon } from '../ui/pop.js';
+import { menu, closePop, toast, menuIcon } from '../ui/pop.js';
 import { editValue, entryIcon, renderValue, titleEl, typeIcon } from './cells.js';
 import { filterOpsFor, shownLimit } from './view.js';
 import { addPropertyMenu, propertyEntries } from './propmenu.js';
@@ -531,6 +531,18 @@ export function renderTable(env, res) {
     updateFooter();
     if (!view.noCalcRow)
         table.appendChild(tfoot);
+    // a click anywhere outside the table (not in one of its menus): no cell stays framed
+    const unframe = (e) => {
+        if (!table.isConnected) {
+            document.removeEventListener('pointerdown', unframe, true);
+            return;
+        }
+        const t = e.target;
+        if (table.contains(t) || t.closest?.('.pop, .overlay'))
+            return;
+        table.querySelectorAll('td.sel').forEach((x) => x.classList.remove('sel'));
+    };
+    document.addEventListener('pointerdown', unframe, true);
     // ----- keyboard navigation -----
     table.addEventListener('keydown', (e) => {
         const sel = table.querySelector('td.sel');
@@ -560,10 +572,18 @@ export function renderTable(env, res) {
             env.newRow();
             return;
         }
-        // like a spreadsheet: ↵ goes down, ⇥ goes right; F2 (or a click, or typing) edits
+        // ↵ (or F2, a click, typing) edits the cell: renames, opens the date picker, the options …; ⇥ goes right
+        else if (e.key === 'Enter' && !e.shiftKey) {
+            e.preventDefault();
+            if (row0 && p0 && !['formula', 'created_time', 'last_edited_time', 'rollup', 'button'].includes(p0.type))
+                startEdit(sel, row0, p0);
+            else
+                sel.click();
+            return;
+        }
         else if (e.key === 'Enter') {
             e.preventDefault();
-            moveSel(e.shiftKey ? 'up' : 'down');
+            moveSel('up');
             return;
         }
         else if (e.key === 'Tab') {
@@ -577,12 +597,16 @@ export function renderTable(env, res) {
             return;
         }
         else if ((e.key === 'Delete' || e.key === 'Backspace') && row0 && p0 && !['formula', 'created_time', 'last_edited_time', 'rollup'].includes(p0.type)) {
-            // clear the cell
             e.preventDefault();
-            if (p0.type === 'title')
-                row0.values[p0.name] = '';
-            else
-                delete row0.values[p0.name];
+            // the name cell selected looks like the entry selected: Delete removes the entry (as with the row selected), never
+            // just its name – undo brings it back
+            if (p0.type === 'title') {
+                ctx.ws.boundary();
+                void ctx.ws.deleteRow(db, row0).then(() => { env.redraw(); toast(`Deleted 1 entry · ${/Mac/.test(navigator.platform) ? '⌘' : 'Ctrl+'}Z to undo`); });
+                return;
+            }
+            // other cells: cleared
+            delete row0.values[p0.name];
             void ctx.ws.saveRow(db, row0).then(() => { const fresh = rowEl(row0); rowEl2.replaceWith(fresh); fresh.children[idx]?.classList.add('sel'); updateFooter(); table.focus({ preventScroll: true }); });
             return;
         }

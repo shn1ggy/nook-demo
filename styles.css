@@ -5657,3 +5657,9 @@ html.phone .memo-more svg path { stroke: currentColor; stroke-width: 1px; }
 html.phone .quick-fab { display: none; }
 /* an entry window is open: the ＋ stays on top of its dimmed backdrop (menus still above it) */
 body:has(.overlay) .quick-fab { z-index: 95; }
+/* sorted views: a new entry held where it appeared ("Sort now" or a reload puts it in its place) */
+.sortnow { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px; margin-right: 4px; border: 0; border-radius: 6px; font: inherit; font-size: 13px; font-weight: 500; color: var(--fg-strong); background: var(--bg-hover); white-space: nowrap; cursor: pointer; }
+.sortnow:hover { background: var(--bg-active); }
+html.phone .sortnow { height: 34px; padding: 0 12px; border-radius: 10px; font-size: 14px; }
+.sort-tag { margin-left: 8px; font-size: 12px; font-weight: 400; color: var(--fg-muted); white-space: nowrap; }
+.held-new > td, .held-new.t-card, .held-new.list-row, .held-new.g-card { background-color: color-mix(in srgb, var(--fg) 5%, transparent); }

@@ -86,6 +86,8 @@ function mark() {
     document.querySelectorAll('.is-selected').forEach((x) => x.classList.remove('is-selected'));
     if (!sel)
         return;
+    // entries selected: no cell stays framed (its keys would act on the cell – Delete cleared its name)
+    document.querySelectorAll('td.sel').forEach((x) => x.classList.remove('sel'));
     for (const el of document.querySelectorAll('.selectable')) {
         const env = envOf.get(el);
         if (env && isRowSelected(env, el.dataset.row))

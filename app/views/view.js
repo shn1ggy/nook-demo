@@ -21,6 +21,8 @@ import { openViewSettings, opsFor, VIEW_TYPES, describeRule } from './viewpanel.
 import { iconSvg, renderIcon } from '../ui/icons.js';
 import { visibleRows, pickUpload, fileInfoOnce, fileCrumb, viewDrop, newFileButton, renderFilePhone, addMenu } from './fileview.js';
 const states = new Map();
+/** views drawn since Nook loaded (block:view) – a new tab or reload starts their load limit over */
+const shown = new Set();
 const lastView = new Map();
 function viewState(key) {
     let s = states.get(key);
@@ -32,8 +34,6 @@ function viewState(key) {
 }
 export function renderViewBlock(ctx, b, savePage, fullPage = false) {
     const root = h('div', { class: 'dbview' + (fullPage ? ' dbview-full-page' : '') });
-    // the load limit starts over each time the block is shown (loaded entries stay through redraws)
-    const fresh = new Set();
     let curBar = null;
     let curEnv = null;
     pageDrop(root, ctx, () => curEnv);
@@ -102,16 +102,22 @@ export function renderViewBlock(ctx, b, savePage, fullPage = false) {
             ctx.ws.saveViews(db);
         const state = viewState(`${b.id}:${view.id}`);
         const was = lastView.get(b.id);
-        if (was && was !== view.id)
-            delete viewState(`${b.id}:${was}`).keep;
+        // another view tab: the one left starts over next time (its "Load all", what was loaded, new entries held in place)
+        if (was && was !== view.id) {
+            const old = viewState(`${b.id}:${was}`);
+            delete old.keep;
+            delete old.all;
+            delete old.hold;
+            shown.delete(`${b.id}:${was}`);
+        }
         lastView.set(b.id, view.id);
-        if (view.limit && (!state.limitSet || !fresh.has(view.id))) {
+        // the load limit applies when a view is first shown (after loading Nook, or coming back to its tab); redraws, undo,
+        // edits and syncs keep what was loaded – and "Load all" stays on
+        if (view.limit && (!state.limitSet || !shown.has(`${b.id}:${view.id}`))) {
             state.limit = view.limit;
             state.limitSet = true;
         }
-        if (!fresh.has(view.id))
-            delete state.all;
-        fresh.add(view.id);
+        shown.add(`${b.id}:${view.id}`);
         // "Open pages in": center peek (default) or full page
         const vctx = view.openIn === 'page' ? new Proxy(ctx, { get: (t, k) => (k === 'openRow' ? (d, r, o) => (o?.isNew ? t.openRow(d, r, o) : t.openRowPage(d, r)) : Reflect.get(t, k, t)) }) : ctx;
         // a database of files: a song opened here plays this view's entries next (its filter and sorting), whichever
@@ -217,6 +223,8 @@ export function renderViewBlock(ctx, b, savePage, fullPage = false) {
         if (state.seen != null && db.rows.length > state.seen && !state.all)
             state.limit = (state.limit || 100) + db.rows.length - state.seen;
         state.seen = db.rows.length;
+        holdNew(db, view, state, res);
+        root.querySelectorAll('.sortnow').forEach((x) => { x.hidden = !state.moves?.size; });
         if (db.schema.files) {
             shownRows = res.groups ? res.groups.flatMap((g) => g.rows) : res.rows;
             visibleRows.set(db.key, shownRows);
@@ -247,6 +255,17 @@ export function renderViewBlock(ctx, b, savePage, fullPage = false) {
             case 'trends':
                 root.appendChild(renderTrends(env));
                 break;
+        }
+        // held new entries out of their sorted place: say where they go
+        for (const id of state.moves?.keys() ?? []) {
+            for (const el of root.querySelectorAll(`[data-id="${CSS.escape(id)}"], [data-row="${CSS.escape(id)}"]`)) {
+                const t = el.querySelector('td.title, .lt, .tc-title, .g-title, .ct');
+                const tag = moveTag(state, id);
+                if (t && tag && !t.querySelector('.sort-tag')) {
+                    (t.querySelector('.cell-inner, .td-in') ?? t).appendChild(tag);
+                    el.classList.add('held-new');
+                }
+            }
         }
         // tabs and tools below the view (view settings → Toolbar)
         root.classList.toggle('bar-bottom', !fullPage && view.barAt === 'bottom');
@@ -425,7 +444,7 @@ function toolbar(env, tabs, selectTab) {
     const tool = (icon, label, active, onclick, _badge) => h('button', { class: 'icon-btn' + (active ? ' on' : ''), 'aria-label': label, title: label, onclick }, svgIcon(icon, 16));
     // (no count badge: the icon is tinted while a filter or sort is active)
     const settings = (page) => (e) => openViewSettings(env, e.currentTarget, selectTab, page);
-    right.append(tool(ICONS.filter, nFilters ? `Filter · ${view.filter.rules.map((r) => ('rules' in r ? 'group' : describeRule(r))).join(', ')}` : 'Filter', nFilters > 0, settings('filter'), nFilters), tool(ICONS.sort, view.sorts?.length ? `Sort · ${view.sorts.map((s) => s.prop).join(', ')}` : 'Sort', !!view.sorts?.length, settings('sort')));
+    right.append(tool(ICONS.filter, nFilters ? `Filter · ${view.filter.rules.map((r) => ('rules' in r ? 'group' : describeRule(r))).join(', ')}` : 'Filter', nFilters > 0, settings('filter'), nFilters), sortNowBtn(env), tool(ICONS.sort, view.sorts?.length ? `Sort · ${view.sorts.map((s) => s.prop).join(', ')}` : 'Sort', !!view.sorts?.length, settings('sort')));
     // grouping is in the ⋯ settings
     if (state.searchOpen)
         right.append(searchInput(env));
@@ -580,6 +599,7 @@ function compactBar(env, tabs, selectTab, noTabs = false) {
     const active = view.filter?.rules.length ?? 0;
     // everything else is in the view settings (with search and "open as full page" while narrow)
     const opts = h('button', { class: 'icon-btn vc-opts', 'data-filtered': active ? '1' : undefined, 'aria-label': 'View settings', title: 'View settings', onclick: () => open()(opts) }, iconSvg('sliders', 16));
+    bar.append(sortNowBtn(env));
     // simplified, if chosen: search stays one click away, left of the view settings
     // – and a database opened on its own on the phone always has it (there is room, and search is always useful)
     const simple = !!view.simplified && !env.fullPage;
@@ -677,6 +697,67 @@ export function filterOpsFor(env, p, anchor) {
     }));
 }
 export { TYPE_LABEL, describeRule };
+/** sorted views: new entries (made, duplicated, synced) stay where they appeared – a duplicate under its original,
+ *  a new one at the top or bottom – until "Sort now" or the view is shown anew; nothing jumps away while you work on it */
+function holdNew(db, view, state, res) {
+    const now = new Set(db.rows.map((r) => r.id));
+    if (!view.sorts?.length) {
+        state.ids = now;
+        delete state.hold;
+        delete state.moves;
+        return;
+    }
+    if (state.ids) {
+        const sig = (r) => JSON.stringify(Object.entries(r.values).filter(([k]) => k !== db.titleProp).sort());
+        for (const id of now) {
+            if (state.ids.has(id))
+                continue;
+            const r = db.byId(id);
+            const orig = db.rows.find((x) => x.id !== id && state.ids.has(x.id) && sig(x) === sig(r));
+            (state.hold ??= new Map()).set(id, { after: orig?.id, top: view.newAt === 'top' });
+        }
+    }
+    state.ids = now;
+    state.moves = new Map();
+    if (!state.hold?.size)
+        return;
+    for (const id of [...state.hold.keys()])
+        if (!now.has(id))
+            state.hold.delete(id);
+    const place = (list) => {
+        const held = list.filter((r) => state.hold.has(r.id));
+        if (!held.length)
+            return list;
+        const out = list.filter((r) => !state.hold.has(r.id));
+        for (const r of held) {
+            const h0 = state.hold.get(r.id), at = h0.after ? out.findIndex((x) => x.id === h0.after) : -1;
+            if (at >= 0)
+                out.splice(at + 1, 0, r);
+            else if (h0.top)
+                out.unshift(r);
+            else
+                out.push(r);
+        }
+        held.forEach((r) => { const want = list.indexOf(r), is = out.indexOf(r); if (want !== is)
+            state.moves.set(r.id, want > is ? 'down' : 'up'); });
+        return out;
+    };
+    res.rows = place(res.rows);
+    if (res.groups)
+        for (const g of res.groups)
+            g.rows = place(g.rows);
+}
+/** "↓ sorted down on reload" next to the name of a held entry that isn't in its sorted place */
+export function moveTag(state, id) {
+    const d = state.moves?.get(id);
+    return d ? h('span', { class: 'sort-tag' }, d === 'down' ? '↓ sorted down on reload' : '↑ sorted up on reload') : null;
+}
+/** "Sort now": held entries go to their sorted places */
+function sortNowBtn(env) {
+    const b = h('button', { class: 'sortnow', title: 'Put new entries in their sorted places', onclick: () => { delete env.state.hold; delete env.state.moves; env.redraw(); } }, svgIcon(ICONS.sort, 15), 'Sort now');
+    b.hidden = !env.state.moves?.size;
+    return b;
+}
 /** how many entries (top level) a view shows now */
 export const shownLimit = (st) => (st.all ? Infinity : st.limit || 100);
 /** "Load 5 more · Load all 495" under a list or gallery (the load limit stays for next time) */
