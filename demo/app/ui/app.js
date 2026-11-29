@@ -543,6 +543,11 @@ export class App {
         // Settings → Appearance → "Workspace bar when the sidebar is closed": floating in the bottom left
         if (!this.sidebarOpen && this.ws.settings.wsFloat)
             main.appendChild(h('div', { class: 'ws-float' }, this.wsbarInner()));
+        // Settings → Navigation → "Quick button": the phone's round ＋, in the bottom right
+        if (!isPhone() && this.ws.settings.quickFab) {
+            const fab = h('button', { class: 'quick-fab', 'aria-label': 'Quick buttons and new page', title: 'Quick buttons and new page', onclick: () => this.quickMenu(fab) }, svgIcon(ICONS.plus, 24));
+            main.appendChild(fab);
+        }
         app.appendChild(main);
         if (isPhone()) {
             main.appendChild(this.tabBar());

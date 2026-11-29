@@ -5650,3 +5650,8 @@ html.phone .memo-more { top: 6px; right: 6px; width: 32px; height: 32px; padding
 html.phone .memo-more svg { width: 15px; height: 15px; }
 html.phone .memo-more:active { background: var(--bg-hover); }
 html.phone .memo-more svg path { stroke: currentColor; stroke-width: 1px; }
+/* desktop: the phone's round ＋ (Settings → Navigation → Quick button), in the bottom right */
+.quick-fab { position: fixed; right: 16px; bottom: 16px; z-index: 50; width: 52px; height: 52px; padding: 0; border-radius: 50%; display: grid; place-items: center; color: var(--fg-strong); background: var(--glass-bg, var(--bg-pop)); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); border: 1px solid var(--glass-line, var(--border)); box-shadow: 0 8px 26px rgba(0,0,0,.35); cursor: pointer; transition: transform .45s cubic-bezier(.3, 1.5, .5, 1), background-color .2s; }
+.quick-fab:hover { background: color-mix(in srgb, var(--fg) 10%, var(--bg-pop)); }
+.quick-fab:active { transform: scale(.9); transition-duration: .12s; }
+html.phone .quick-fab { display: none; }

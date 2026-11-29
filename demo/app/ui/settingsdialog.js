@@ -73,6 +73,10 @@ export function openSettings(app, start) {
         { heading: 'Sidebar' },
         { title: 'Show sidebar at start', control: switchControl(s.sidebar, (v) => { s.sidebar = v; apply(); }, 'Show sidebar at start'), keywords: 'sidebar open hidden' },
         { title: 'Workspace bar when hidden', desc: 'Search, settings and workspaces stay in the bottom left', control: switchControl(!!s.wsFloat, (v) => { s.wsFloat = v; apply(); }, 'Workspace bar when hidden'), keywords: 'floating workspace settings search bottom left sidebar closed' },
+        { title: 'Quick button', desc: 'The round ＋ in the bottom right, as on the phone', control: switchControl(!!s.quickFab, (v) => { if (v)
+                s.quickFab = true;
+            else
+                delete s.quickFab; apply(); }, 'Quick button'), keywords: 'plus fab quick buttons voice memo photo new page floating' },
         { heading: 'Pages' },
         { title: 'Start page in the path', desc: 'The path at the top always begins with it', control: switchControl(!!s.homeCrumb, (v) => { if (v)
                 s.homeCrumb = true;
