@@ -836,4 +836,17 @@ export function openIdb(name, version, stores, drop = []) {
     }
     return p;
 }
+/** the name a photo or video is stored under: "Photo 2026-11-29 16-04-12.jpg" (when it was taken, else now) – as voice memos.
+ *  Phones hand over "image.jpg" for every picture; on a computer a file keeps its own name unless it is such a stand-in. */
+export function mediaFileName(f) {
+    const video = f.type.startsWith('video/') || /\.(mov|mp4|m4v|webm)$/i.test(f.name);
+    if (!video && !f.type.startsWith('image/') && !/\.(jpe?g|png|heic|heif|webp|gif)$/i.test(f.name))
+        return f.name || 'file';
+    const generic = !f.name || /^(image|photo|video|movie|pasted image|clipboard)(\s*\(?\d+\)?)?\.[a-z0-9]+$/i.test(f.name);
+    if (!generic && !document.documentElement.classList.contains('phone'))
+        return f.name;
+    const ext = f.name.match(/\.[a-z0-9]{2,5}$/i)?.[0].toLowerCase() ?? (video ? '.mp4' : f.type === 'image/png' ? '.png' : '.jpg');
+    const d = new Date(f.lastModified || Date.now()), p = (n) => String(n).padStart(2, '0');
+    return `${video ? 'Video' : 'Photo'} ${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}-${p(d.getMinutes())}-${p(d.getSeconds())}${ext}`;
+}
 //# sourceMappingURL=util.js.map

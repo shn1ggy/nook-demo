@@ -708,35 +708,25 @@ export function memoBlock(b, host, readonly = false, opts = {}) {
     draw();
     return box;
 }
-/** renames the memo: its name and its audio file (the file keeps its type and the short prefix that keeps it unique) */
+/** renames the memo: its name and its audio file */
 async function renameMemo(b, host, name) {
-    const ws = host.ctx.ws, old = b.src;
-    const safe = name.replace(/[\\/:*?"<>|]+/g, '-').trim();
-    if (!old || !safe)
+    if (!b.src)
         return;
-    const dir = old.slice(0, old.lastIndexOf('/') + 1), file = old.slice(dir.length);
-    const pre = file.match(/^[0-9a-z]{6}-(?=.)/)?.[0] ?? '', ext = file.match(/\.[^.]+$/)?.[0] ?? '';
-    let to = `${dir}${pre}${safe}${ext}`, k = 2;
-    while (to !== old && ws.files.has(to))
-        to = `${dir}${pre}${safe} ${k++}${ext}`;
-    if (to !== old) {
-        if (!ws.storage.move) {
-            toast('This workspace can’t rename files');
-            return;
-        }
-        if (playing?.block === b)
-            stopMemo();
-        try {
-            await ws.storage.move(old, to);
-        }
-        catch (e) {
-            toast(`Could not rename: ${e.message}`);
-            return;
-        }
-        ws.files.delete(old);
-        ws.files.add(to);
-        b.src = to;
+    if (playing?.block === b)
+        stopMemo();
+    let to;
+    try {
+        to = await host.ctx.ws.renameFile(b.src, name);
     }
+    catch (e) {
+        toast(`Could not rename: ${e.message}`);
+        return;
+    }
+    if (!to) {
+        toast('This workspace can’t rename files');
+        return;
+    }
+    b.src = to;
     b.text = name;
     host.save();
     changed();

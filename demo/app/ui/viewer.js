@@ -55,6 +55,7 @@ export function mediaMenu(ctx, items, i, at, from) {
         { label: 'Download', icon: menuIcon('download'), run: () => void downloadMedia(ctx, it.path) },
         ...(ctx.ws.storage.reveal ? [{ label: revealLabel(ctx), icon: menuIcon('folder'), run: () => revealMedia(ctx, it.path) }] : []),
         ...(it.open ? ['sep', { label: it.entryName ? `Open entry · ${it.entryName}` : 'Open entry', icon: menuIcon('file-text'), run: it.open }] : []),
+        ...(it.rename ? [{ label: 'Rename', icon: menuIcon('pen'), run: () => it.rename(at) }] : []),
         ...(it.remove ? ['sep', { label: 'Remove from page', icon: menuIcon('trash'), danger: true, run: it.remove }] : []),
     ]);
 }
@@ -273,6 +274,7 @@ function phoneViewer(ctx, items, at, from) {
             { label: 'Open in Safari', icon: menuIcon('external'), run: () => mediaType(it.path) === 'pdf' ? openPdfFull(() => ctx.assetUrl(it.path)) : openMediaInTab(ctx, it.path) },
             ...(ctx.ws.storage.reveal ? [{ label: revealLabel(ctx), icon: menuIcon('folder'), run: () => revealMedia(ctx, it.path) }] : []),
             ...(it.open ? ['sep', { label: it.entryName ? `Open entry · ${it.entryName}` : 'Open entry', icon: menuIcon('file-text'), run: () => { close(); it.open(); } }] : []),
+            ...(it.rename ? [{ label: 'Rename', icon: menuIcon('pen'), run: () => { close(); it.rename({ x: innerWidth / 2, y: innerHeight / 2 }); } }] : []),
             ...(it.remove ? ['sep', { label: 'Remove from page', icon: menuIcon('trash'), danger: true, run: () => { close(); it.remove(); } }] : []),
         ]);
     });

@@ -6,7 +6,7 @@ import { mountWidget, newWidgetBlock } from '../widgets/runtime.js';
 import { allWidgets, widgetDef } from '../widgets/api.js';
 import { setPreviewRenderer } from '../widgets/builtins.js';
 import { resolveRowTarget, targetFromHref } from '../links.js';
-import { SAFE_TO_VIEW, tintVars, openOrDownload, haptic, h, svgIcon, ICONS, ulid, blockColorStyle, debounce, COLORS, BLOCK_BG, checkbox, colorLabel, isLarge, todayISO, fmtDay } from '../util.js';
+import { mediaFileName, SAFE_TO_VIEW, tintVars, openOrDownload, haptic, h, svgIcon, ICONS, ulid, blockColorStyle, debounce, COLORS, BLOCK_BG, checkbox, colorLabel, isLarge, todayISO, fmtDay } from '../util.js';
 import { quickTimes } from './reminders.js';
 import { parseWhen, localIso, shortWhen } from '../when.js';
 import { UNUSED } from '../layout.js';
@@ -833,7 +833,7 @@ export class Editor {
                     walk(x.children);
             } };
             walk(this.blocks);
-            return { blocks, items: blocks.map((x) => ({ path: x.src, remove: this.readonly ? undefined : () => this.removeBlock(x) })) };
+            return { blocks, items: blocks.map((x) => ({ path: x.src, remove: this.readonly ? undefined : () => this.removeBlock(x), rename: this.readonly ? undefined : (at) => this.renameMedia(x, at) })) };
         };
         const open = () => { const { blocks, items } = list(); openViewer(this.ctx, items, Math.max(0, blocks.indexOf(b)), holder.querySelector('img, video') ?? undefined); };
         const phone = () => document.documentElement.classList.contains('phone');
@@ -861,6 +861,29 @@ export class Editor {
             clearTimeout(t); }, { passive: true });
         holder.addEventListener('touchend', (e) => { clearTimeout(t); if (held)
             e.preventDefault(); });
+    }
+    /** renames a picture or video: its file (keeping its type) and its name in the page */
+    renameMedia(b, at) {
+        const cur = decodeURIComponent((b.src ?? '').split('/').pop() ?? '').replace(/\.[^.]+$/, '').replace(/^[0-9a-z]{6}-(?=.)/, '');
+        prompt(at, 'Rename', cur, async (n) => {
+            if (!n.trim() || !b.src)
+                return;
+            let to;
+            try {
+                to = await this.ctx.ws.renameFile(b.src, n.trim());
+            }
+            catch (e) {
+                toast(`Could not rename: ${e.message}`);
+                return;
+            }
+            if (!to) {
+                toast('This workspace can’t rename files');
+                return;
+            }
+            b.src = to;
+            b.text = n.trim();
+            this.changed();
+        });
     }
     /** takes a block out of the page (its file stays in the workspace) */
     removeBlock(b) {
@@ -2336,7 +2359,7 @@ export class Editor {
         files = ready;
         const made = [];
         for (const f of files) {
-            const path = this.ctx.ws.newFilePath(this.fileOf?.() ?? this.commentPath, f.name || 'file');
+            const path = this.ctx.ws.newFilePath(this.fileOf?.() ?? this.commentPath, mediaFileName(f));
             try {
                 await this.ctx.ws.writeFile(path, new Uint8Array(await f.arrayBuffer()));
             }
@@ -2345,7 +2368,7 @@ export class Editor {
                 continue;
             }
             const kind = mediaKind(f);
-            made.push({ id: ulid(), type: kind ?? 'file', src: path, text: f.name });
+            made.push({ id: ulid(), type: kind ?? 'file', src: path, text: kind ? path.split('/').pop().replace(/\.[^.]+$/, '') : f.name });
         }
         if (!made.length)
             return;

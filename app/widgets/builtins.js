@@ -2,7 +2,7 @@ import { zoomPicker } from '../ui/zoomcal.js';
 import { Database } from '../workspace.js';
 import { openPdfFull } from '../ui/pdf.js';
 import { dayConfig, dayIndex, habitColor, label as dayLabel } from '../views/days.js';
-import { dayNum, isoFromDay } from '../util.js';
+import { dayNum, isoFromDay, mediaFileName } from '../util.js';
 import { registerWidget } from './api.js';
 import { WEEKDAYS, weekStart, pad2, todayISO, isoOfDate, fmtDay } from '../util.js';
 import { zoneCity } from './runtime.js';
@@ -817,7 +817,7 @@ registerWidget({
         const addPdfs = async (files) => {
             const added = [];
             for (const f of files.filter((x) => x.type === 'application/pdf' || /\.pdf$/i.test(x.name))) {
-                const path = app.ws.newFilePath(ownerFile(), f.name);
+                const path = app.ws.newFilePath(ownerFile(), mediaFileName(f));
                 await app.ws.writeFile(path, new Uint8Array(await f.arrayBuffer()));
                 added.push(path);
             }

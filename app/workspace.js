@@ -1529,6 +1529,26 @@ export class Workspace {
         this.files.add(path);
         return path;
     }
+    /** renames a file in its folder: the new name keeps the file's type and the short prefix that keeps it unique;
+     *  returns its new path (the old one when nothing changed), or null when this workspace can't rename files */
+    async renameFile(path, name) {
+        const safe = name.replace(/[\\/:*?"<>|]+/g, '-').trim();
+        if (!safe)
+            return path;
+        const dir = path.slice(0, path.lastIndexOf('/') + 1), file = path.slice(dir.length);
+        const pre = file.match(/^[0-9a-z]{6}-(?=.)/)?.[0] ?? '', ext = file.match(/\.[^.]+$/)?.[0] ?? '';
+        let to = `${dir}${pre}${safe}${ext}`, k = 2;
+        while (to !== path && this.files.has(to))
+            to = `${dir}${pre}${safe} ${k++}${ext}`;
+        if (to === path)
+            return path;
+        if (!this.storage.move)
+            return null;
+        await this.storage.move(path, to);
+        this.files.delete(path);
+        this.files.add(to);
+        return to;
+    }
     /** files in a page's or entry's folder that it doesn't show (put there in Finder, say) – `used`: its text */
     looseFiles(owner, used) {
         if (!this.layout2)

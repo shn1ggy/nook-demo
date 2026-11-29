@@ -2,7 +2,7 @@ import { monthsGrid, yearsGrid, crumbParts, stepNav } from '../ui/zoomcal.js';
 import { prepareUpload } from '../ui/compress.js';
 import { Database } from '../workspace.js';
 import { iconSvg, renderIcon } from '../ui/icons.js';
-import { safeHref, openOrDownload, COLORS, ICONS, WEEKDAYS, asDate, checkbox, debounce, dayNum, dateEl, fmtDate, fmtDay, fmtNumber, fmtTime, h, isoFromDay, pad2, parseDateInput, parseNumber, parseTime, svgIcon, todayISO, weekStart, nextTagColor } from '../util.js';
+import { mediaFileName, safeHref, openOrDownload, COLORS, ICONS, WEEKDAYS, asDate, checkbox, debounce, dayNum, dateEl, fmtDate, fmtDay, fmtNumber, fmtTime, h, isoFromDay, pad2, parseDateInput, parseNumber, parseTime, svgIcon, todayISO, weekStart, nextTagColor } from '../util.js';
 import { menu, openPop, prompt } from '../ui/pop.js';
 import { singleOptionEntries } from './propmenu.js';
 import { switchControl } from '../ui/settings.js';
@@ -435,7 +435,7 @@ function filesMenu(ws, v, cell, set, owner) {
             const added = [];
             const picked = await prepareUpload([...(input.files ?? [])], ws.settings.compress);
             for (const f of picked ?? []) {
-                const path = ws.newFilePath(owner, f.name);
+                const path = ws.newFilePath(owner, mediaFileName(f));
                 if (ws.storage.writeBinary) {
                     await ws.writeFile(path, new Uint8Array(await f.arrayBuffer()));
                     added.push(path);

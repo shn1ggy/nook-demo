@@ -13,7 +13,7 @@ import { resolvePageWidth, resolveDatabaseWidth, workspaceWidth, widthStyle } fr
 import { runButton } from './buttons.js';
 import { openSettings } from './settingsdialog.js';
 import { Workspace } from '../workspace.js';
-import { asDate, h, svgIcon, ICONS, debounce, flushPending, todayISO, fmtTime, setTimeFormat, setDateFormat, setNumberLocale, setDefaultBlockSize, setWeekStart, fmtDate, ulid, applyColors, setShortcutHint, setPalette, themeVars, DEFAULT_BG, compareText, PHONE_QUERY, isPhone } from '../util.js';
+import { mediaFileName, asDate, h, svgIcon, ICONS, debounce, flushPending, todayISO, fmtTime, setTimeFormat, setDateFormat, setNumberLocale, setDefaultBlockSize, setWeekStart, fmtDate, ulid, applyColors, setShortcutHint, setPalette, themeVars, DEFAULT_BG, compareText, PHONE_QUERY, isPhone } from '../util.js';
 import { plainText } from '../format/inline.js';
 import { parsePage, serializePage, pageToText } from '../format/page.js';
 import { Editor, enableAutoReplace } from './editor.js';
@@ -1465,7 +1465,7 @@ export class App {
                 return;
             const p = here ?? await this.inbox('mediaInbox');
             for (const f of files) {
-                const path = this.ws.newFilePath(p.file, f.name || 'photo.jpg');
+                const path = this.ws.newFilePath(p.file, mediaFileName(f));
                 try {
                     await this.ws.writeFile(path, new Uint8Array(await f.arrayBuffer()));
                 }
@@ -1473,7 +1473,7 @@ export class App {
                     toast(`Could not save ${f.name}: ${e.message}`);
                     continue;
                 }
-                p.blocks.push({ id: ulid(), type: f.type.startsWith('video/') || /\.(mov|mp4|m4v|webm)$/i.test(f.name) ? 'video' : 'image', src: path, text: f.name });
+                p.blocks.push({ id: ulid(), type: f.type.startsWith('video/') || /\.(mov|mp4|m4v|webm)$/i.test(f.name) ? 'video' : 'image', src: path, text: path.split('/').pop().replace(/\.[^.]+$/, '') });
             }
             await this.ws.savePage(p);
             this.libraryOn = false;
