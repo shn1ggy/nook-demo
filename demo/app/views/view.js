@@ -709,10 +709,14 @@ function holdNew(db, view, state, res) {
     }
     if (state.ids) {
         const sig = (r) => JSON.stringify(Object.entries(r.values).filter(([k]) => k !== db.titleProp).sort());
+        // only entries just made on this device (not ones that arrive from another device or an import): made in the last minute
+        const justMade = (r) => !!r.created && Date.now() - Date.parse(r.created + 'Z') < 60_000;
         for (const id of now) {
             if (state.ids.has(id))
                 continue;
             const r = db.byId(id);
+            if (!justMade(r))
+                continue;
             const orig = db.rows.find((x) => x.id !== id && state.ids.has(x.id) && sig(x) === sig(r));
             (state.hold ??= new Map()).set(id, { after: orig?.id, top: view.newAt === 'top' });
         }

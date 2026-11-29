@@ -5663,3 +5663,4 @@ body:has(.overlay) .quick-fab { z-index: 95; }
 html.phone .sortnow { height: 34px; padding: 0 12px; border-radius: 10px; font-size: 14px; }
 .sort-tag { margin-left: 8px; font-size: 12px; font-weight: 400; color: var(--fg-muted); white-space: nowrap; }
 .held-new > td, .held-new.t-card, .held-new.list-row, .held-new.g-card { background-color: color-mix(in srgb, var(--fg) 5%, transparent); }
+html .sortnow[hidden] { display: none; }

@@ -3188,6 +3188,9 @@ function sortKey(db, row, prop) {
         return v;
     if (typeof v === 'boolean')
         return v ? 1 : 0;
+    // dates: always as ISO (a date kept as text – "23.11.2026" from an import, say – sorted as text, after 2026-…)
+    if (def?.type === 'date')
+        return asDate(v)?.start ?? '';
     if (typeof v === 'object' && !Array.isArray(v))
         return v.start;
     if (def?.type === 'select' && def.options) {
