@@ -1,3 +1,4 @@
+import { isMemo, memoBlock } from '../ui/memo.js';
 import { parsePage } from '../format/page.js';
 import { openViewer, mediaMenu } from '../ui/viewer.js';
 import { svgIcon, ICONS, IMAGE_RE, shortId, segmented, fmtTime, parseTime, asDate, dayNum, isoFromDay, todayISO, weekStart, MONTHS, WEEKDAYS, fmtNumber, h, COLORS } from '../util.js';
@@ -8,6 +9,7 @@ import { rowMenu } from './rowmenu.js';
 import { iconSvg } from '../ui/icons.js';
 import { menu, prompt, toast, dialog, menuIcon, colorEntries, colorDot, cssDot } from '../ui/pop.js';
 import { removePropFromView } from './propmenu.js';
+const ALL_MEDIA = ['image', 'video', 'pdf', 'memo'];
 const VIDEO_RE = /\.(mp4|mov|m4v|webm)$/i, PDF_RE = /\.pdf$/i;
 const mediaKindOf = (p) => IMAGE_RE.test(p) ? 'image' : VIDEO_RE.test(p) ? 'video' : PDF_RE.test(p) ? 'pdf' : null;
 const SORT_LABEL = { time: 'Time', name: 'Name A–Z', value: 'Value (highest first)', new: 'Newest first' };
@@ -358,12 +360,20 @@ export function renderDay(env) {
             }
             case 'photos': {
                 // photos, videos and PDFs of the day: in Files & media properties and in the entries' text (any block)
-                const want = new Set(m.media ?? ['image', 'video', 'pdf']);
+                // (a stored choice from before voice memos existed: the three kinds it names)
+                const want = new Set(m.media ?? ALL_MEDIA);
+                // voice memos: those in the day's entries, and those recorded that day anywhere else (their name has the date)
+                const memos = [];
+                const addMemo = (b, host) => { if (want.has('memo') && b.src && !memos.some((x) => x.b.src === b.src))
+                    memos.push({ b, host }); };
+                const entryHost = (d, r) => ({ ctx, file: ctx.ws.rowPath(d, r), save: () => { } });
                 const found = [];
                 const add = (f, d, r) => { const k = mediaKindOf(f); if (k && want.has(k) && !found.some((x) => x.path === f))
                     found.push({ path: f, open: () => ctx.openRow(d, r), entryName: entryTitle(d, r).text || 'Untitled' }); };
                 const walk = (bs, d, r) => { for (const b of bs) {
-                    if (b.src && ['image', 'video', 'pdf', 'file'].includes(b.type))
+                    if (isMemo(b))
+                        addMemo(b, entryHost(d, r));
+                    else if (b.src && ['image', 'video', 'pdf', 'file'].includes(b.type))
                         add(b.src, d, r);
                     if (b.children)
                         walk(b.children, d, r);
@@ -387,8 +397,19 @@ export function renderDay(env) {
                     take(db, entry);
                 for (const x of items)
                     take(x.db, x.row);
+                if (want.has('memo')) {
+                    const iso = isoFromDay(day), onDay = (b) => (b.text ?? '').startsWith(`Memo ${iso}`) || decodeURIComponent(b.src ?? '').includes(`Memo ${iso}`);
+                    const walkPage = (bs, pg) => { for (const b of bs) {
+                        if (isMemo(b) && onDay(b))
+                            addMemo(b, { ctx, file: pg.file, pageId: pg.id, save: () => void ctx.ws.savePage(pg) });
+                        if (b.children)
+                            walkPage(b.children, pg);
+                    } };
+                    for (const pg of ctx.ws.pages.values())
+                        walkPage(pg.blocks, pg);
+                }
                 // always there, also on a day without any (else the module seems to have vanished)
-                if (!found.length)
+                if (!found.length && !memos.length)
                     return h('div', { class: 'dmod-none dph-none' }, 'No media on this day.');
                 // pictures and videos first (as tiles), then PDFs (as rows) – the viewer goes through them in this order
                 const order = [...found.filter((x) => mediaKindOf(x.path) !== 'pdf'), ...found.filter((x) => mediaKindOf(x.path) === 'pdf')];
@@ -420,7 +441,9 @@ export function renderDay(env) {
                     void ctx.assetUrl(it.path).then((u) => { el.src = k === 'video' ? `${u}#t=0.1` : u; }).catch(() => tile.classList.add('missing'));
                     tiles.append(wire(tile, i));
                 });
-                return h('div', { class: 'dph-wrap' }, tiles.childElementCount ? tiles : null, rows.childElementCount ? rows : null);
+                // voice memos: the memo itself (play, jump, its text) – read-only here, it is edited where it is
+                const memoEls = memos.length ? h('div', { class: 'dph-memos' }, ...memos.map((x) => memoBlock(x.b, x.host, true))) : null;
+                return h('div', { class: 'dph-wrap' }, tiles.childElementCount ? tiles : null, rows.childElementCount ? rows : null, memoEls);
             }
             case 'onthisday': {
                 const iso = isoFromDay(day).slice(5);
@@ -661,10 +684,10 @@ export function renderDay(env) {
             own.push({ label: 'Color days by', icon: menuIcon('palette'), hint: m.prop ?? 'None', sub: () => [{ label: `${!m.prop ? '✓' : '   '} None`, run: () => { delete m.prop; saveCfg(); } }, ...cfg.modules.filter((x) => x.kind === 'rating' && x.prop).map((x) => ({ label: `${m.prop === x.prop ? '✓' : '   '} ${x.title}`, run: () => { m.prop = x.prop; saveCfg(); } }))] });
         }
         if (m.kind === 'photos')
-            own.push({ label: 'Shows', icon: menuIcon('image'), hint: (m.media ?? ['image', 'video', 'pdf']).length === 3 ? 'All' : String((m.media ?? []).length), sub: () => ['image', 'video', 'pdf'].map((k) => ({ label: { image: 'Photos', video: 'Videos', pdf: 'PDFs' }[k], icon: menuIcon({ image: 'image', video: 'video', pdf: 'file-text' }[k]), toggle: (m.media ?? ['image', 'video', 'pdf']).includes(k), onToggle: (on) => { const cur = new Set(m.media ?? ['image', 'video', 'pdf']); if (on)
+            own.push({ label: 'Shows', icon: menuIcon('image'), hint: (m.media ?? ALL_MEDIA).length === ALL_MEDIA.length ? 'All' : String((m.media ?? []).length), sub: () => ALL_MEDIA.map((k) => ({ label: { image: 'Photos', video: 'Videos', pdf: 'PDFs', memo: 'Voice memos' }[k], icon: menuIcon({ image: 'image', video: 'video', pdf: 'file-text', memo: 'mic' }[k]), toggle: (m.media ?? ALL_MEDIA).includes(k), onToggle: (on) => { const cur = new Set(m.media ?? ALL_MEDIA); if (on)
                         cur.add(k);
                     else
-                        cur.delete(k); m.media = cur.size === 3 ? undefined : [...cur]; saveCfg(); } })) });
+                        cur.delete(k); m.media = cur.size === ALL_MEDIA.length ? undefined : [...cur]; saveCfg(); } })) });
         if (m.kind === 'covers')
             own.push({ label: 'Database', icon: menuIcon('database'), hint: ctx.ws.dbs.get(m.prop ?? '')?.schema.name ?? 'Auto', sub: () => cfg.sources.filter((x) => x.image).map((x) => ({ label: `${m.prop === x.db ? '✓' : '   '} ${ctx.ws.dbs.get(x.db)?.schema.name ?? x.db}`, run: () => { m.prop = x.db; saveCfg(); } })) });
         if (m.kind === 'onthisday') {

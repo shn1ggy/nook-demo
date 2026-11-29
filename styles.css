@@ -5641,3 +5641,6 @@ html.phone .overlay.mv.mvp.mvp-opening > * { opacity: 0; }
 html.phone .overlay.mv.mvp.mvp-opening .mvp-stage { visibility: hidden; }
 html.phone .overlay.mv.mvp.mvp-leaving { background: rgba(0,0,0,0); pointer-events: none; }
 html.phone .overlay.mv.mvp.mvp-leaving > * { opacity: 0; }
+.list-row > .lt-time { margin-right: 6px; }
+.dph-memos { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
+.dph-memos .memo { margin: 0; }
