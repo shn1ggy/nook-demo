@@ -160,7 +160,7 @@ export function openSettings(app, start) {
     const arrange = () => confirmDialog({
         title: 'Prepare arranging the folder?',
         lines: [
-            'Nook works out where everything goes – Pages/ nested like the sidebar, Databases/ with one file per entry, pictures next to what shows them, the rest into Unused files/ – and checks the result on a copy in memory. Nothing in the folder changes yet; the plan is saved as .workspace/arrange-plan.json.',
+            'Nook works out where everything goes – Pages/ nested like the sidebar, Databases/ with one file per entry, pictures next to what shows them, the rest into .workspace/unused – and checks the result on a copy in memory. Nothing in the folder changes yet; the plan is saved as .workspace/arrange-plan.json.',
             'Then, on your Windows PC: close Nook everywhere, pause Dropbox, double-click “Arrange Nook (Windows).cmd” (in the Nook download) and drag your workspace folder into its window. It moves everything in seconds, checks the result and puts everything back if anything is off. Resume Dropbox afterwards.',
         ],
         ok: 'Prepare',
@@ -213,7 +213,7 @@ export function openSettings(app, start) {
                 finally {
                     b.disabled = false;
                 } } }, 'Repair'), keywords: 'file missing broken links attachments pdf images repair relink moved' },
-        { title: 'Unused files', desc: 'Files nothing points at, and what is in the folder “Unused files” – delete or move aside', control: h('button', { class: 'set-btn', onclick: (e) => unusedFiles(e.currentTarget) }, 'Find…'), keywords: 'unused files assets images clean up orphaned attachments storage' },
+        { title: 'Unused files', desc: 'Files nothing points at, and what is in .workspace/unused – delete or move aside', control: h('button', { class: 'set-btn', onclick: (e) => unusedFiles(e.currentTarget) }, 'Find…'), keywords: 'unused files assets images clean up orphaned attachments storage' },
     ];
     const missingFiles = async (btn) => {
         const st = ws.storage;
@@ -332,7 +332,7 @@ export function openSettings(app, start) {
         }
         const n = list.length, files = n === 1 ? 'file' : 'files';
         const loose = list.filter((f) => f.startsWith('assets/'));
-        const moveBtn = h('button', { class: 'set-btn', title: 'Into the folder “Unused files”', disabled: !loose.length }, 'Move aside');
+        const moveBtn = h('button', { class: 'set-btn', title: 'Into .workspace/unused', disabled: !loose.length }, 'Move aside');
         const delBtn = h('button', { class: 'btn-new danger-btn' }, `Delete ${n} ${files}`);
         const close = dialog(h('div', { class: 'bwindow unused-box' }, h('div', { class: 'dialog-head' }, h('strong', { style: { padding: '0 6px' } }, 'Unused files')), h('div', { class: 'dialog-body bwin' }, wsum(loose.length ? `${loose.length} ${loose.length === 1 ? 'file' : 'files'} nothing points at${n > loose.length ? `, ${n - loose.length} in Unused files` : ''}` : `${n} ${files} in Unused files`), wcard(null, ...list.map((f) => { const i = f.lastIndexOf('/'); return wrow(f.slice(i + 1), null, f.slice(0, i)); }))), h('div', { class: 'bfooter' }, h('button', { class: 'set-btn', onclick: () => close() }, 'Cancel'), moveBtn, delBtn)));
         const act = async (run, done) => {

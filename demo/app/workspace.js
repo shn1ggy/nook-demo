@@ -22,7 +22,7 @@ import { compile, evaluate, FormulaError, references, renameInFormula } from './
 import { MONTHS, fmtDate, weekStart, asDate, compareDateStarts, compareText, dayNum, defaultLocale, localeDefaults, pad2, slug, todayISO, hhmmOfDate, ulid } from './util.js';
 import { plainText } from './format/inline.js';
 import { loadFileRows, buildRows, saveFileRow, removeFileRow, folderOf, parentOf } from './filedb.js';
-import { safeName, dirOf, baseOf, stemOf, join, under, pageFolder, uniqueName, namesIn, NOT_CONTENT, PAGES, DATABASES, UNUSED } from './layout.js';
+import { safeName, dirOf, baseOf, stemOf, join, under, pageFolder, uniqueName, namesIn, NOT_CONTENT, PAGES, DATABASES, UNUSED, OLD_UNUSED } from './layout.js';
 const safeDecode = (s) => { try {
     return decodeURI(s);
 }
@@ -1888,9 +1888,15 @@ export class Workspace {
                     n++;
             }
             await this.flushMoves();
-            // 4. files in assets/ that a page or entry shows: next to it
+            // 4. the old "Unused files" folder at the top: into .workspace/unused
+            if ([...this.files].some((f) => f.startsWith(OLD_UNUSED + '/'))) {
+                await this.moveNow([[OLD_UNUSED, UNUSED]]);
+                this.rebase(OLD_UNUSED, UNUSED);
+            }
+            // 5. files in assets/ (also on opening – they only wait there for their page): next to the page or entry
+            // that shows them; nothing shows them: into .workspace/unused. The assets/ folder itself stays.
             progress?.('Files');
-            const assets = light ? [] : [...this.files].filter((f) => f.startsWith('assets/'));
+            const assets = [...this.files].filter((f) => f.startsWith('assets/') && !baseOf(f).startsWith('.'));
             if (assets.length) {
                 const owners = [];
                 for (const p of this.pages.values())
@@ -1902,9 +1908,9 @@ export class Workspace {
                 for (const a of assets) {
                     const o = owners.find((x) => x.text.includes(a) || x.text.includes(encodeURI(a)));
                     const name = baseOf(a).replace(/^[a-z0-9]{6}-/, '');
-                    // nothing shows it: into "Unused files" (yours to keep or delete), never deleted
-                    const ext = name.match(/\.[^.]+$/)?.[0] ?? '';
-                    const to = o ? this.newFilePath(o.file, name) : join(UNUSED, uniqueName(name.slice(0, name.length - ext.length), this.takenIn(UNUSED), ext));
+                    // nothing shows it: into .workspace/unused/<date> (yours to keep or delete), never deleted
+                    const ext = name.match(/\.[^.]+$/)?.[0] ?? '', park = `${UNUSED}/${todayISO()}`;
+                    const to = o ? this.newFilePath(o.file, name) : join(park, uniqueName(name.slice(0, name.length - ext.length), this.takenIn(park), ext));
                     if (!o)
                         this.files.add(to);
                     moves.push([a, to]);
@@ -1919,7 +1925,7 @@ export class Workspace {
                 n += moves.length;
             }
             await this.flushMoves();
-            // 5. links to files that aren't where they were (a folder moved in Finder): the file of that name next to the page
+            // 6. links to files that aren't where they were (a folder moved in Finder): the file of that name next to the page
             const broken = [];
             const look = (owner, text) => {
                 const dir = pageFolder(owner) ?? owner.replace(/\.md$/i, '');
@@ -1986,7 +1992,7 @@ export class Workspace {
         const pages = new Map([...this.pages.values()].map((p) => [p.id, { parent: real(p), title: p.title }]));
         const rows = [...this.dbs.values()].map((d) => `${d.key}:${d.rows.map((r) => r.id).sort().join(',')}`).sort().join('\n');
         const rowMap = new Map([...this.dbs.values()].flatMap((d) => d.rows.map((r) => [`${d.key}:${r.id}`, `“${plainText(String(r.values[d.titleProp] ?? '')) || 'Untitled'}” in ${d.schema.name}`])));
-        const files = [...this.files].filter((f) => !/\.(md|json)$/i.test(f) && !f.startsWith('.workspace/') && !f.startsWith('comments/')).length;
+        const files = [...this.files].filter((f) => !/\.(md|json)$/i.test(f) && (!f.startsWith('.workspace/') || f.startsWith(UNUSED + '/')) && !f.startsWith('comments/')).length;
         return { pages, rows, rowMap, files };
     }
     /** what differs between two censuses, in words (a few examples) */

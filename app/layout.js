@@ -59,7 +59,11 @@ export function namesIn(dir, paths) {
     return out;
 }
 /** the top folders */
-export const PAGES = 'Pages', DATABASES = 'Databases', UNUSED = 'Unused files';
+/** the top of a workspace shows only Pages and Databases (and assets/ while files wait for their page);
+ *  files nothing shows any more sit in .workspace/unused (by date) – kept, never deleted by Nook */
+export const PAGES = 'Pages', DATABASES = 'Databases', UNUSED = '.workspace/unused';
+/** where unused files were kept before (moved into .workspace/unused when a workspace opens) */
+export const OLD_UNUSED = 'Unused files';
 /** text files Nook never reads as pages or entries */
 export const NOT_CONTENT = /^(\.workspace\/|comments\/|assets\/|unused files\/)/i;
 //# sourceMappingURL=layout.js.map
