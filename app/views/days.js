@@ -442,7 +442,7 @@ export function renderDay(env) {
                     tiles.append(wire(tile, i));
                 });
                 // voice memos: the memo itself (play, jump, its text) – read-only here, it is edited where it is
-                const memoEls = memos.length ? h('div', { class: 'dph-memos' }, ...memos.map((x) => memoBlock(x.b, x.host, true))) : null;
+                const memoEls = memos.length ? h('div', { class: 'dph-memos' }, ...memos.map((x) => memoBlock(x.b, x.host, true, { noText: m.memoText === false }))) : null;
                 return h('div', { class: 'dph-wrap' }, tiles.childElementCount ? tiles : null, rows.childElementCount ? rows : null, memoEls);
             }
             case 'onthisday': {
@@ -687,7 +687,11 @@ export function renderDay(env) {
             own.push({ label: 'Shows', icon: menuIcon('image'), hint: (m.media ?? ALL_MEDIA).length === ALL_MEDIA.length ? 'All' : String((m.media ?? []).length), sub: () => ALL_MEDIA.map((k) => ({ label: { image: 'Photos', video: 'Videos', pdf: 'PDFs', memo: 'Voice memos' }[k], icon: menuIcon({ image: 'image', video: 'video', pdf: 'file-text', memo: 'mic' }[k]), toggle: (m.media ?? ALL_MEDIA).includes(k), onToggle: (on) => { const cur = new Set(m.media ?? ALL_MEDIA); if (on)
                         cur.add(k);
                     else
-                        cur.delete(k); m.media = cur.size === ALL_MEDIA.length ? undefined : [...cur]; saveCfg(); } })) });
+                        cur.delete(k); m.media = cur.size === ALL_MEDIA.length ? undefined : [...cur]; txRow.disabled = !cur.has('memo'); saveCfg(); } })) });
+        // the memos' text: greyed out while voice memos aren't shown
+        const txRow = { label: 'Transcriptions', icon: menuIcon('align-left'), toggle: m.memoText !== false, disabled: !(m.media ?? ALL_MEDIA).includes('memo'), onToggle: (on) => { m.memoText = on ? undefined : false; saveCfg(); } };
+        if (m.kind === 'photos')
+            own.push(txRow);
         if (m.kind === 'covers')
             own.push({ label: 'Database', icon: menuIcon('database'), hint: ctx.ws.dbs.get(m.prop ?? '')?.schema.name ?? 'Auto', sub: () => cfg.sources.filter((x) => x.image).map((x) => ({ label: `${m.prop === x.db ? '✓' : '   '} ${ctx.ws.dbs.get(x.db)?.schema.name ?? x.db}`, run: () => { m.prop = x.db; saveCfg(); } })) });
         if (m.kind === 'onthisday') {

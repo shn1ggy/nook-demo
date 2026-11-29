@@ -5585,13 +5585,11 @@ html.phone .vbar.is-compact > .vtoolbar.compact { flex-wrap: wrap; }
 /* memo: on narrow blocks the seek bar gets its own line; on wide ones all in one row */
 .memo { container-type: inline-size; }
 .memo-main { flex-wrap: wrap; }
-.memo-main .memo-more { order: 2; }
 .memo-main .memo-seekrow { order: 3; flex: 1 0 100%; }
 @container (min-width: 560px) {
   .memo-main { flex-wrap: nowrap; gap: 14px; }
   .memo-main .memo-t { flex: 0 1 230px; }
   .memo-main .memo-seekrow { order: 0; flex: 1 1 auto; padding: 0; }
-  .memo-main .memo-more { order: 0; }
 }
 /* memo, refined: calmer time stamps, the text set apart from the player */
 .memo { padding: 12px 16px 14px; }
@@ -5625,7 +5623,6 @@ html.phone .vbar.is-compact > .vtoolbar.compact { flex-wrap: wrap; }
 .memo-ts { line-height: 23.2px; margin-top: 0; }
 /* memo: the same card as widgets (surface, outline, corners) and the same ⋯ */
 .memo { background: var(--surface); border-radius: 14px; outline: var(--ring-1, 1px) solid var(--border); outline-offset: calc(-1 * var(--ring-1, 1px)); padding: 14px 16px; }
-.memo-more { width: 26px; height: 26px; color: var(--fg-muted); }
 .memo-more svg { fill: currentColor; }
 .memo [hidden] { display: none !important; }
 /* the round button while the tabs show and a memo records: a pulsing red dot */
@@ -5644,3 +5641,12 @@ html.phone .overlay.mv.mvp.mvp-leaving > * { opacity: 0; }
 .list-row > .lt-time { margin-right: .3em; } /* one space, as in the calendar */
 .dph-memos { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
 .dph-memos .memo { margin: 0; }
+/* the memo's ⋯: where widgets have theirs – top right, shown on hover (desktop); always there, a bit larger, on the phone */
+.memo { position: relative; }
+.memo-main { padding-right: 26px; }
+.memo-more { position: absolute; top: 14px; right: 10px; width: 26px; height: 26px; opacity: 0; transition: opacity .12s; }
+.memo:hover .memo-more, .memo-more:focus-visible { opacity: 1; }
+html.phone .memo-more { top: 6px; right: 6px; width: 32px; height: 32px; padding: 0; background: none; opacity: .7; border-radius: 8px; }
+html.phone .memo-more svg { width: 15px; height: 15px; }
+html.phone .memo-more:active { background: var(--bg-hover); }
+html.phone .memo-more svg path { stroke: currentColor; stroke-width: 1px; }

@@ -325,9 +325,11 @@ export function menu(anchor, entries, opts = {}) {
             }
             const hint = e.hint && shortHint(e.hint, pg.sub && !e.sub) && !keysOnly(e.hint) ? h('span', { class: 'hint' + (e.sub ? ' val' : '') }, e.hint) : null;
             const btn = h('button', {
-                class: 'pop-item' + (e.danger ? ' danger' : '') + (e.sub ? ' has-sub' : '') + (e.seg ? ' has-seg' : ''),
+                class: 'pop-item' + (e.danger ? ' danger' : '') + (e.sub ? ' has-sub' : '') + (e.seg ? ' has-seg' : '') + (e.disabled ? ' is-disabled' : ''),
                 onclick: (ev) => {
                     ev.stopPropagation();
+                    if (e.disabled)
+                        return;
                     if (e.sub) {
                         go({ entries: forPhone(e.sub()).map((x) => (typeof x === 'object' && 'label' in x ? segToMenu(x) : x)), title: label, filter: !!e.subFilter, sub: true }, 1);
                         return;
@@ -922,7 +924,8 @@ export function menuToPanel(entries) {
             return { label: e.label, icon, hint: e.hint, reorder: e.reorder, go: () => ({ title: e.label, rows: () => menuToPanel(sub()) }) };
         }
         if (e.toggle !== undefined)
-            return { label: e.label, icon, hint: e.hint, toggle: e.toggle, onToggle: () => { e.toggle = !e.toggle; e.onToggle?.(e.toggle); } };
+            return { label: e.label, icon, hint: e.hint, toggle: e.toggle, disabled: e.disabled, onToggle: () => { if (e.disabled)
+                    return; e.toggle = !e.toggle; e.onToggle?.(e.toggle); } };
         if (e.seg)
             return { label: e.label, icon, seg: e.seg };
         // "✓ name" lists of the menus: a checked row

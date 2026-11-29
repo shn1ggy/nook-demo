@@ -5,7 +5,7 @@ import { kbLog } from './kbdebug.js';
 import { h } from '../util.js';
 import { iconSvg } from './icons.js';
 import { ICONS, svgIcon } from '../util.js';
-import { menu, menuIcon, toast } from './pop.js';
+import { menu, menuIcon, prompt, toast } from './pop.js';
 import { pi } from './viewer.js';
 import { onPlayer, pauseMusic, musicPlaying, setBarOverride, setPillOverride } from './player.js';
 import { withWebmDuration } from '../webm.js';
@@ -538,7 +538,8 @@ function askLang(at, b, host, again) {
     menu(at, [{ section: 'Spoken in' }, { label: 'German', run: () => void writeDown(b, host, again, 'de') }, { label: 'English', run: () => void writeDown(b, host, again, 'en') }]);
 }
 // ---------- the block ----------
-export function memoBlock(b, host, readonly = false) {
+/** `noText`: without the transcript (e.g. in a day log that only lists them) */
+export function memoBlock(b, host, readonly = false, opts = {}) {
     // contenteditable="false": taps in the memo stay in the memo – the editor neither puts a caret nearby
     // nor scrolls to one (that made the page jump on every tap on the phone)
     const box = h('div', { class: 'memo', contenteditable: 'false' });
@@ -605,7 +606,7 @@ export function memoBlock(b, host, readonly = false) {
                 toggleMemo();
             else
                 void playMemo(b, host); } });
-        const subEl = h('small');
+        const subEl = h('small'), nameEl = h('b');
         // the same ⋯ as on widgets
         const more = h('button', { class: 'icon-btn memo-more', 'aria-label': 'More', title: 'More' }, svgIcon(ICONS.more, 16, { fill: true }));
         more.addEventListener('click', () => {
@@ -619,6 +620,8 @@ export function memoBlock(b, host, readonly = false) {
                         { label: 'Transcribe again in English', icon: menuIcon('refresh'), run: () => void writeDown(b, host, true, 'en') }
                     ] : []),
                 ] : []),
+                ...(!readonly ? [{ label: 'Rename', icon: menuIcon('pen'), run: () => prompt(more, 'Rename voice memo', memoName(b), (n) => { if (n.trim())
+                            void renameMemo(b, host, n.trim()); }) }] : []),
                 { label: 'Download audio', icon: menuIcon('download'), run: async () => { const a = h('a', { href: await host.ctx.assetUrl(b.src ?? ''), download: (b.src ?? '').split('/').pop() ?? 'memo.m4a' }); document.body.appendChild(a); a.click(); a.remove(); } },
                 ...(host.remove && !readonly ? ['sep', { label: 'Delete', icon: menuIcon('trash'), danger: true, run: () => { if (mine())
                             stopMemo(); host.remove(); } }] : []),
@@ -662,7 +665,7 @@ export function memoBlock(b, host, readonly = false) {
         const toggle = h('button', { class: 'memo-btn', onclick: () => { open = !open; update?.(); } });
         const wdBtn = h('button', { class: 'memo-btn', onclick: (e) => askLang(e.currentTarget, b, host, false) });
         const wd = h('div', { class: 'memo-wd' }, wdBtn, phone() && (dd().dur ?? 0) > 120 ? h('span', { class: 'memo-hint' }, 'quicker on a computer') : null);
-        box.append(h('div', { class: 'memo-row memo-main' }, pb, h('span', { class: 'memo-t' }, h('b', null, memoName(b)), subEl), seek, more), prog, tx, toggle, wd);
+        box.append(h('div', { class: 'memo-row memo-main' }, pb, h('span', { class: 'memo-t' }, nameEl, subEl), seek, more), prog, tx, toggle, wd);
         let shown = [];
         update = () => {
             const d = dd(), isOn = mine() && !audio.paused, isWait = loading === b, job = jobs.get(b.id);
@@ -673,6 +676,7 @@ export function memoBlock(b, host, readonly = false) {
                 pb.dataset.icon = icon;
                 pb.replaceChildren(isWait ? h('span', { class: 'memo-spin' }) : pi(isOn ? 'pause' : 'play', 15));
             }
+            nameEl.textContent = memoName(b);
             subEl.textContent = isWait ? 'Loading…' : [d.dur ? fmt(d.dur) : '', d.txDone && d.tx?.length ? (d.lang ?? '') : d.size ? mb(d.size) : ''].filter(Boolean).join(' · ');
             paint();
             prog.hidden = !job;
@@ -690,10 +694,10 @@ export function memoBlock(b, host, readonly = false) {
             for (const x of list.slice(shown.length))
                 tx.append(h('div', { class: 'memo-para' }, h('button', { class: 'memo-ts', title: 'Play from here', onclick: () => void playMemo(b, host, x.t) }, fmt(x.t)), h('span', null, x.text)));
             shown = [...list];
-            tx.hidden = !list.length;
+            tx.hidden = !!opts.noText || !list.length;
             const long = list.length > 3 || list.reduce((n, x) => n + x.text.length, 0) > 600;
             tx.classList.toggle('folded', long && !open);
-            toggle.hidden = !long;
+            toggle.hidden = !!opts.noText || !long;
             toggle.textContent = open ? 'Show less' : 'Show all';
             wd.hidden = !(TX_ENABLED && !job && !d.txDone && !readonly);
             wdBtn.replaceChildren(iconSvg('pen', 14), d.tx?.length ? 'Continue transcribing' : 'Transcribe');
@@ -703,6 +707,39 @@ export function memoBlock(b, host, readonly = false) {
     document.addEventListener('nook-memo', draw);
     draw();
     return box;
+}
+/** renames the memo: its name and its audio file (the file keeps its type and the short prefix that keeps it unique) */
+async function renameMemo(b, host, name) {
+    const ws = host.ctx.ws, old = b.src;
+    const safe = name.replace(/[\\/:*?"<>|]+/g, '-').trim();
+    if (!old || !safe)
+        return;
+    const dir = old.slice(0, old.lastIndexOf('/') + 1), file = old.slice(dir.length);
+    const pre = file.match(/^[0-9a-z]{6}-(?=.)/)?.[0] ?? '', ext = file.match(/\.[^.]+$/)?.[0] ?? '';
+    let to = `${dir}${pre}${safe}${ext}`, k = 2;
+    while (to !== old && ws.files.has(to))
+        to = `${dir}${pre}${safe} ${k++}${ext}`;
+    if (to !== old) {
+        if (!ws.storage.move) {
+            toast('This workspace can’t rename files');
+            return;
+        }
+        if (playing?.block === b)
+            stopMemo();
+        try {
+            await ws.storage.move(old, to);
+        }
+        catch (e) {
+            toast(`Could not rename: ${e.message}`);
+            return;
+        }
+        ws.files.delete(old);
+        ws.files.add(to);
+        b.src = to;
+    }
+    b.text = name;
+    host.save();
+    changed();
 }
 /** a new, empty memo block */
 export const newMemo = (id) => ({ id, type: 'audio', kind: 'memo', data: {} });
