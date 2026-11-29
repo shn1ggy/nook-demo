@@ -7,7 +7,7 @@ import { plainText } from '../format/inline.js';
 import { entryIcon, renderValue, titleEl } from './cells.js';
 import { rowMenu } from './rowmenu.js';
 import { reorderable, selectable } from './rowselect.js';
-import { loadMoreBar } from './view.js';
+import { loadMoreBar, shownLimit } from './view.js';
 import { dropTarget, renameByPrompt } from './fileview.js';
 /** the picture a card shows, or null */
 function coverOf(env, row) {
@@ -45,7 +45,7 @@ export function renderGallery(env, res) {
     const mkGrid = () => { const g = h('div', { class: `gallery size-${view.cardSize ?? 'm'}${view.fitImage ? ' fit' : ''}${view.wrapCards ? ' wrap' : ''}` }); g.style.setProperty('--g-ratio', (view.coverShape ?? '16:9').replace(':', ' / ')); return g; };
     let grid = mkGrid();
     const rows = res.groups ? res.groups.flatMap((g) => g.rows) : res.rows;
-    const lim = env.state.limit || 100;
+    const lim = shownLimit(env.state);
     // grouped: one heading and grid per group
     const out = res.groups?.length ? h('div', { class: 'gallery-groups' }) : null;
     const groupOf = new Map();

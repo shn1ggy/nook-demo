@@ -109,6 +109,8 @@ export function renderViewBlock(ctx, b, savePage, fullPage = false) {
             state.limit = view.limit;
             state.limitSet = true;
         }
+        if (!fresh.has(view.id))
+            delete state.all;
         fresh.add(view.id);
         // "Open pages in": center peek (default) or full page
         const vctx = view.openIn === 'page' ? new Proxy(ctx, { get: (t, k) => (k === 'openRow' ? (d, r, o) => (o?.isNew ? t.openRow(d, r, o) : t.openRowPage(d, r)) : Reflect.get(t, k, t)) }) : ctx;
@@ -211,6 +213,10 @@ export function renderViewBlock(ctx, b, savePage, fullPage = false) {
             }
         }
         const res = query(db, view, state.offset, state.search, state.keep);
+        // entries added since the last draw (new, duplicated, from elsewhere): the loaded part grows by as many – nothing drops out
+        if (state.seen != null && db.rows.length > state.seen && !state.all)
+            state.limit = (state.limit || 100) + db.rows.length - state.seen;
+        state.seen = db.rows.length;
         if (db.schema.files) {
             shownRows = res.groups ? res.groups.flatMap((g) => g.rows) : res.rows;
             visibleRows.set(db.key, shownRows);
@@ -671,11 +677,13 @@ export function filterOpsFor(env, p, anchor) {
     }));
 }
 export { TYPE_LABEL, describeRule };
+/** how many entries (top level) a view shows now */
+export const shownLimit = (st) => (st.all ? Infinity : st.limit || 100);
 /** "Load 5 more · Load all 495" under a list or gallery (the load limit stays for next time) */
 export function loadMoreBar(env, total, shown) {
     const step = env.view.limit || 100;
     const left = total - shown;
-    return h('div', { class: 'loadmore-bar' }, h('button', { class: 'loadmore', onclick: () => { env.state.limit = shown + step; env.redraw(); } }, `Load ${Math.min(step, left)} more`), left > step ? h('button', { class: 'loadmore', title: 'Show every entry now (the load limit stays for next time)', onclick: () => { env.state.limit = total; env.redraw(); } }, `Load all ${left}`) : null);
+    return h('div', { class: 'loadmore-bar' }, h('button', { class: 'loadmore', onclick: () => { env.state.limit = shown + step; env.redraw(); } }, `Load ${Math.min(step, left)} more`), left > step ? h('button', { class: 'loadmore', title: 'Show every entry now (the load limit stays for next time)', onclick: () => { env.state.limit = total; env.state.all = true; env.redraw(); } }, `Load all ${left}`) : null);
 }
 /** the "+ New" button of lists */
 export function newButton(env) {

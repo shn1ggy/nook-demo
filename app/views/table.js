@@ -8,7 +8,7 @@ import { rowMenu } from './rowmenu.js';
 import { gripEl, groupDrop, reorderable, selectable, isRowSelected, selectAll, subOpen, toggleSub } from './rowselect.js';
 import { menu, closePop, menuIcon } from '../ui/pop.js';
 import { editValue, entryIcon, renderValue, titleEl, typeIcon } from './cells.js';
-import { filterOpsFor } from './view.js';
+import { filterOpsFor, shownLimit } from './view.js';
 import { addPropertyMenu, propertyEntries } from './propmenu.js';
 import { groupBatch, groupHeading, groupOpen, toggleGroupOpen } from './board.js';
 /** rows shown per group (grows with "show more") */
@@ -22,7 +22,7 @@ function renderCards(env, res) {
     const { db, view, ctx } = env;
     const props = (view.props ?? db.schema.properties.map((p) => p.name)).filter((n) => n !== db.dateLabel && (n !== db.titleProp || (db.dateLabel && db.schema.showNameWithDate)) && db.prop(n));
     const box = h('div', { class: 't-cards' });
-    const lim = env.state.limit || 100;
+    const lim = shownLimit(env.state);
     const card = (r, gkey) => {
         const vals = props.map((p) => { const v = db.value(r, p); return v == null || v === '' || (Array.isArray(v) && !v.length) || v === false ? null : h('span', { class: 'tc-val' }, renderValue(db, db.prop(p), v)); }).filter(Boolean);
         const el = h('div', { class: 't-card', tabindex: 0, oncontextmenu: (e) => { e.preventDefault(); e.stopPropagation(); rowMenu(ctx, db, r, { x: e.clientX, y: e.clientY }, () => env.redraw()); } }, h('div', { class: 'tc-title' }, !view.hideIcons ? entryIcon(r, 15) : null, titleEl(db, r)), vals.length ? h('div', { class: 'tc-props' }, vals) : null);
@@ -184,7 +184,7 @@ export function renderTable(env, res) {
     const colorBy = view.colorBy;
     let rendered = 0;
     let loadBar = null;
-    const limit = state.limit || 100; // shown now
+    const limit = shownLimit(state); // shown now
     const chunk = view.limit || 100; // "Load more" adds this many
     // sub-items: each entry followed by its sub-items (open ones), indented under it
     const sub = db.schema.subItems || db.schema.files;
@@ -474,6 +474,8 @@ export function renderTable(env, res) {
             // below the table (under the sums), so it never breaks the column lines
             loadBar = h('div', { class: 'loadmore-bar table-more' }, moreBtn, allBtn);
             const step = (n = chunk) => {
+                if (n === Infinity)
+                    state.all = true;
                 const t = takeRoots(all, rendered, n);
                 // new rows go above the bottom "+ New" row
                 const last = tbody.lastElementChild;

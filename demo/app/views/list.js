@@ -7,7 +7,7 @@ import { entryIcon, renderValue, titleEl } from './cells.js';
 import { groupBatch, groupHeading, groupOpen, toggleGroupOpen } from './board.js';
 import { rowMenu } from './rowmenu.js';
 import { gripEl, groupDrop, reorderable, selectable, subOpen, toggleSub } from './rowselect.js';
-import { loadMoreBar, newButton } from './view.js';
+import { loadMoreBar, newButton, shownLimit } from './view.js';
 import { overlaysFor, overlayItems } from '../sync/service.js';
 import { overlayDetails } from './calendar.js';
 /** the date property a list places things by: the one whose time it shows, else the first date */
@@ -70,7 +70,7 @@ export function renderList(env, res) {
         const n = rowInfo.get(r.id), key = `${db.key}:${r.id}`, open = subOpen(key, !!n.ghost);
         return h('span', { class: 'sub-lead' }, h('span', { class: 'sub-indent', style: { width: `${n.depth * 24}px` } }), n.kids ? h('button', { class: 'sub-toggle' + (open ? ' open' : ''), 'aria-label': open ? 'Hide sub-items' : `Show ${n.kids} sub-items`, onclick: (e) => { e.stopPropagation(); toggleSub(key, !!n.ghost); env.redraw(); } }, h('span', { class: 'sub-tri' })) : h('span', { class: 'sub-toggle none' }));
     };
-    const lim = env.state.limit || 100;
+    const lim = shownLimit(env.state);
     if ((env.fullPage || !view.simplified) && view.newAt)
         box.appendChild(newButton(env));
     const shown = takeRoots(tree, 0, lim);
