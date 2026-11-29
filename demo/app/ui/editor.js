@@ -82,6 +82,8 @@ function patchBlocks(container, desired) {
     }
 }
 const isTileType = (b) => !!b && (b.type === 'button' || b.type === 'pagelink');
+/** the editor behind an element (the ＋ menu finds the one in an open entry window with it) */
+export const editorOf = new WeakMap();
 export class Editor {
     blocks;
     ctx;
@@ -92,6 +94,7 @@ export class Editor {
     /** the page these blocks belong to (new subpages go under it) */
     owner;
     get ownerPage() { return this.owner; }
+    get isReadonly() { return this.readonly; }
     set ownerPage(id) {
         const changed = id !== this.owner;
         this.owner = id;
@@ -117,6 +120,7 @@ export class Editor {
         this.readonly = readonly;
         this.save = debounce(onSave, 400);
         this.el = h('div', { class: 'blocks root-blocks' });
+        editorOf.set(this.el, this);
         if (!readonly) {
             this.fileDrop();
             this.blockDnd();
@@ -892,6 +896,17 @@ export class Editor {
             return;
         loc.arr.splice(loc.arr.indexOf(b), 1);
         this.changed();
+    }
+    /** the ＋ menu: a block added at the end (a voice memo) */
+    appendBlock(b) {
+        this.blocks.push(b);
+        this.changed();
+    }
+    /** the ＋ menu: photos and videos added at the end, as with "/" → Upload */
+    appendFiles(files) {
+        const last = this.blocks[this.blocks.length - 1];
+        const r = this.el.getBoundingClientRect();
+        void this.insertFiles(files, last ? { id: last.id, before: false, replace: last.type === 'paragraph' && !(last.text ?? '').trim() } : null, { x: r.left, y: r.bottom }, true);
     }
     /** what a voice memo in this editor needs: where it is saved, and removing or adding blocks next to it */
     memoHost(b) {

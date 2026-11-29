@@ -5655,3 +5655,5 @@ html.phone .memo-more svg path { stroke: currentColor; stroke-width: 1px; }
 .quick-fab:hover { background: color-mix(in srgb, var(--fg) 10%, var(--bg-pop)); }
 .quick-fab:active { transform: scale(.9); transition-duration: .12s; }
 html.phone .quick-fab { display: none; }
+/* an entry window is open: the ＋ stays on top of its dimmed backdrop (menus still above it) */
+body:has(.overlay) .quick-fab { z-index: 95; }

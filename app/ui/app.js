@@ -16,7 +16,7 @@ import { Workspace } from '../workspace.js';
 import { mediaFileName, asDate, h, svgIcon, ICONS, debounce, flushPending, todayISO, fmtTime, setTimeFormat, setDateFormat, setNumberLocale, setDefaultBlockSize, setWeekStart, fmtDate, ulid, applyColors, setShortcutHint, setPalette, themeVars, DEFAULT_BG, compareText, PHONE_QUERY, isPhone } from '../util.js';
 import { plainText } from '../format/inline.js';
 import { parsePage, serializePage, pageToText } from '../format/page.js';
-import { Editor, enableAutoReplace } from './editor.js';
+import { Editor, editorOf, enableAutoReplace } from './editor.js';
 import { widthEntry } from './widthcontrol.js';
 import { iconSvg, renderIcon } from './icons.js';
 import { describeRepeat, parseRRule } from '../recur.js';
@@ -1426,6 +1426,20 @@ export class App {
         }
         // add to the page you are on – or, with no page open, to the pages chosen in Settings → Media & Memos
         // (one heading when both go to the same page)
+        // an entry open in a window (on top of the page): memos and photos go there
+        const ovs = document.querySelectorAll('.overlay'), topEl = ovs[ovs.length - 1]?.querySelector('.root-blocks');
+        const entryEd = topEl ? editorOf.get(topEl) : undefined;
+        if (entryEd && !entryEd.isReadonly) {
+            const [, key, id] = (entryEd.ownerPage ?? '').split(':');
+            const d = this.ws.dbs.get(key), r = d?.byId(id);
+            const name = (d && r ? String(r.values[d.titleProp] ?? '') : '') || 'this entry';
+            entries.push('sep', { section: `Add to ${name}` }, { label: 'Voice memo', icon: menuIcon('mic'), run: () => void this.addMemoTo(entryEd) }, { label: 'Photo or video', icon: menuIcon('image'), run: () => this.pickMedia((files) => entryEd.appendFiles(files)) });
+            entries.push('sep', { label: 'New page', icon: menuIcon('file-plus'), run: () => { this.libraryOn = false; this.newPage(); } });
+            menu(at, entries);
+            const pops0 = document.querySelectorAll('.pop');
+            pops0[pops0.length - 1]?.classList.add('quick-sheet');
+            return;
+        }
         const here = !this.libraryOn && this.route?.kind === 'page' ? this.ws.pages.get(this.route.id) : undefined;
         const target = (k) => { const id = this.ws.settings[k]; return (id && this.ws.pages.get(id)?.title) || 'Inbox'; };
         const memoTo = here?.title || target('memoInbox'), mediaTo = here?.title || target('mediaInbox');
@@ -1455,6 +1469,22 @@ export class App {
             this.render();
         await startRecording(b, { ctx: this, file: p.file, pageId: p.id, save: () => void this.ws.savePage(p) });
         setTimeout(() => document.querySelector(`[data-id="${b.id}"]`)?.scrollIntoView({ block: 'center', behavior: 'smooth' }), 300);
+    }
+    /** a voice memo at the end of an open entry (its window stays open) */
+    async addMemoTo(ed) {
+        const { newMemo, startRecording } = await import('./memo.js');
+        const b = newMemo(ulid());
+        ed.appendBlock(b);
+        await startRecording(b, ed.memoHost(b));
+        setTimeout(() => document.querySelector(`[data-id="${b.id}"]`)?.scrollIntoView({ block: 'center', behavior: 'smooth' }), 300);
+    }
+    /** the file picker for photos and videos */
+    pickMedia(done) {
+        const input = h('input', { type: 'file', accept: 'image/*,video/*', multiple: true, style: { display: 'none' } });
+        input.addEventListener('change', () => { const files = [...(input.files ?? [])]; input.remove(); if (files.length)
+            done(files); });
+        document.body.appendChild(input);
+        input.click();
     }
     addMedia(here) {
         const input = h('input', { type: 'file', accept: 'image/*,video/*', multiple: true, style: { display: 'none' } });
