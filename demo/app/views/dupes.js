@@ -5,6 +5,8 @@ import { moreControl, switchControl } from '../ui/settings.js';
 import { prettyKey } from '../ui/commands.js';
 /** the compared properties, remembered per database while Nook is open */
 const PICKED = new Map();
+/** where the list was scrolled when an entry was opened from it, so Back returns there */
+const SCROLL = new Map();
 const norm = (v) => {
     if (v == null || v === '' || (Array.isArray(v) && !v.length))
         return '';
@@ -17,7 +19,7 @@ const norm = (v) => {
         return [...v].map(String).sort().join('|').toLowerCase();
     return String(v).toLowerCase().replace(/\s+/g, ' ').trim();
 };
-export function openDuplicates(ctx, db) {
+export function openDuplicates(ctx, db, back = false) {
     const props = db.schema.properties;
     const defaults = () => {
         const out = [db.titleProp];
@@ -47,6 +49,10 @@ export function openDuplicates(ctx, db) {
         }
         return [...map.values()].filter((g) => g.length > 1);
     };
+    // the entry's own date (its first date property), not when the file was made
+    const dateProp = props.find((p) => p.type === 'date');
+    const entryDate = (r) => { if (!dateProp)
+        return ''; const el = renderValue(db, dateProp, db.value(r, dateProp.name)); return typeof el === 'string' ? el : el.textContent ?? ''; };
     const sub = h('span', { class: 'muted' });
     // all groups at once: the oldest entry of each stays, the others go (to the trash – undo works)
     const keepAll = h('button', { class: 'set-btn', title: 'Keep the oldest entry of every group, delete the others', onclick: () => {
@@ -64,7 +70,6 @@ export function openDuplicates(ctx, db) {
                 } });
         } }, 'Keep one of each');
     const body = h('div', { class: 'dialog-body bwin dupe-body' });
-    const cols = () => [db.titleProp, ...picked.filter((n) => n !== db.titleProp)];
     const draw = () => {
         const gs = groups();
         sub.textContent = gs.length ? `${gs.length} group${gs.length === 1 ? '' : 's'} · ${gs.reduce((s, g) => s + g.length, 0)} entries · compared by ${picked.join(', ')}` : `No duplicates · compared by ${picked.join(', ')}`;
@@ -82,11 +87,10 @@ export function openDuplicates(ctx, db) {
             ctx.refresh();
             draw();
         };
-        const open = (r) => { close(); ctx.openRow(db, r, { back: () => openDuplicates(ctx, db), backLabel: 'Duplicates' }); };
-        const others = cols().filter((n) => n !== db.titleProp);
+        const open = (r) => { SCROLL.set(db.key, body.scrollTop); close(); ctx.openRow(db, r, { back: () => openDuplicates(ctx, db, true), backLabel: 'Duplicates' }); };
         body.replaceChildren(...gs.map((g) => {
             const label = [db.rowLabel(g[0]), ...picked.filter((n) => n !== db.titleProp).map((n) => { const v = db.value(g[0], n); const el = renderValue(db, db.prop(n), v); return typeof el === 'string' ? el : el.textContent ?? ''; })].filter(Boolean).join(' · ');
-            return h('section', { class: 'set-sec' }, h('div', { class: 'set-heading' }, h('h3', null, label)), h('div', { class: 'set-card' }, g.map((r) => h('div', { class: 'set-row dupe-row', role: 'button', tabindex: 0, onclick: () => open(r) }, h('div', { class: 'set-text' }, h('div', { class: 'set-title' }, db.rowLabel(r) || 'Untitled'), h('div', { class: 'set-desc' }, [`created ${r.created ? new Date(r.created).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '–'}`, ...others.filter((n) => !picked.includes(n))].join(' · '))), h('div', { class: 'set-control', onclick: (e) => e.stopPropagation() }, h('button', { class: 'set-btn', title: 'Keep this entry, delete the others of this group', onclick: () => void del(g.filter((x) => x !== r)) }, 'Keep'), moreControl(() => [{ label: 'Open', run: () => open(r) }, 'sep', { label: 'Delete', danger: true, run: () => void del([r]) }]))))));
+            return h('section', { class: 'set-sec' }, h('div', { class: 'set-heading' }, h('h3', null, label)), h('div', { class: 'set-card' }, g.map((r) => h('div', { class: 'set-row dupe-row', role: 'button', tabindex: 0, onclick: () => open(r) }, h('div', { class: 'set-text' }, h('div', { class: 'set-title' }, db.rowLabel(r) || 'Untitled'), h('div', { class: 'set-desc' }, [entryDate(r)].filter(Boolean).join(' · '))), h('div', { class: 'set-control', onclick: (e) => e.stopPropagation() }, h('button', { class: 'set-btn', title: 'Keep this entry, delete the others of this group', onclick: () => void del(g.filter((x) => x !== r)) }, 'Keep'), moreControl(() => [{ label: 'Open', run: () => open(r) }, 'sep', { label: 'Delete', danger: true, run: () => void del([r]) }]))))));
         }));
     };
     const cmpBtn = h('button', { class: 'set-btn dupe-cmp', 'aria-label': 'Compare by', title: 'Which properties to compare', onclick: () => panel(cmpBtn, { title: 'Compare by', rows: (nav) => [
@@ -105,5 +109,7 @@ export function openDuplicates(ctx, db) {
     const head = h('div', { class: 'dialog-head drill-head' }, h('span', { class: 'drill-titles' }, h('strong', null, `Duplicates in ${db.schema.name}`), sub), keepAll, cmpBtn, h('button', { class: 'icon-btn', 'aria-label': 'Close', title: 'Close (Esc)', onclick: () => close() }, svgIcon(ICONS.close, 15)));
     draw();
     const close = dialog(h('div', { class: 'bwindow drill-window' }, head, body), { wide: true });
+    if (back)
+        requestAnimationFrame(() => { body.scrollTop = SCROLL.get(db.key) ?? 0; });
 }
 //# sourceMappingURL=dupes.js.map
