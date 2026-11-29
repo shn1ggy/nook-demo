@@ -80,10 +80,11 @@ export async function loadFileRows(ws, db, read) {
 }
 /** (again) every entry from the list of files: after uploads, moves, changes from elsewhere */
 export function buildRows(ws, db) {
-    const base = filesDir(db) + '/';
+    // matched by lower case: Dropbox spells only a name's last part reliably, and a "Files" folder made by hand counts too
+    const base = (filesDir(db) + '/').toLowerCase();
     const files = [], dirs = new Set();
     for (const f of ws.files) {
-        if (!f.startsWith(base))
+        if (!f.toLowerCase().startsWith(base))
             continue;
         const rel = f.slice(base.length);
         const parts = rel.split('/');
