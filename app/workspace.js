@@ -709,6 +709,7 @@ export class Workspace {
             if (this.layout2) {
                 await this.saveAdopted().catch((e) => console.warn('names', e));
                 await this.arrange(undefined, true).catch((e) => console.warn('arrange', e));
+                await this.parkUnused().catch((e) => console.warn('unused', e));
             }
             await this.relinkFiles().catch((e) => console.warn('relink', e));
         };
@@ -1926,51 +1927,6 @@ export class Workspace {
                 await this.flushMoves();
                 n += moves.length;
             }
-            // 5b. loose files in the folders of pages and databases that no page, entry, comment or deleted page shows
-            // (a memo or image whose block was deleted): into .workspace/unused/<date>, never deleted. Files of
-            // databases of files are their entries, so they stay.
-            progress?.('Files');
-            const own = [...this.dbs.values()].filter((d) => d.schema.files).map((d) => (d.dir + '/files/').toLowerCase());
-            const loose = [...this.files].filter((f) => (f.startsWith(PAGES + '/') || f.startsWith(DATABASES + '/')) && !/\.(md|json)$/i.test(f)
-                && !baseOf(f).startsWith('.') && !f.endsWith('.nook-tmp') && !conflictOriginal(f) && !own.some((d) => f.toLowerCase().startsWith(d)));
-            if (loose.length) {
-                const texts = [];
-                for (const p of this.pages.values())
-                    texts.push(serializePage(p.blocks), p.icon ?? '', p.cover ?? '');
-                for (const d of this.dbs.values()) {
-                    texts.push(JSON.stringify(d.schema), JSON.stringify(d.views));
-                    for (const r of d.rows)
-                        texts.push(JSON.stringify(r));
-                }
-                for (const v of this.cache.values())
-                    if (v)
-                        texts.push(v);
-                for (const dir of [this.commentsDir, TRASH_DIR]) {
-                    try {
-                        if (this.storage.readAll)
-                            for (const [, t] of await this.storage.readAll(dir, 'json'))
-                                texts.push(t);
-                        else
-                            continue;
-                    }
-                    catch { /* folder missing */ }
-                }
-                const all = texts.join('\n');
-                // matched by name too (a link can be relative): a file whose name appears anywhere counts as shown
-                const shown = (f) => [f, baseOf(f)].some((x) => [x, encodeURI(x), encodeURIComponent(x), JSON.stringify(x).slice(1, -1)].some((v) => all.includes(v)));
-                const park = `${UNUSED}/${todayISO()}`;
-                for (const f of loose) {
-                    if (shown(f))
-                        continue;
-                    const name = baseOf(f), ext = name.match(/\.[^.]+$/)?.[0] ?? '';
-                    const to = join(park, uniqueName(name.slice(0, name.length - ext.length), this.takenIn(park), ext));
-                    this.files.add(to);
-                    await this.moveNow([[f, to]]);
-                    this.rebase(f, to);
-                    this.parked.push(f);
-                    n++;
-                }
-            }
             await this.flushMoves();
             // 6. links to files that aren't where they were (a folder moved in Finder): the file of that name next to the page
             const broken = [];
@@ -2585,6 +2541,61 @@ export class Workspace {
     // ---------- unused files ----------
     // Files in assets/ that no page, entry, template, comment or deleted item (trash) points at any more.
     // Never automatic: on another computer Dropbox may not have synced every page yet.
+    /** loose files in the folders of pages and databases that no page, entry, comment or deleted page shows (a memo
+     *  or image whose block was deleted, a file put there by hand). Files of databases of files are their entries. */
+    async looseUnused() {
+        if (!this.layout2)
+            return [];
+        const own = [...this.dbs.values()].filter((d) => d.schema.files).map((d) => (d.dir + '/files/').toLowerCase());
+        const loose = [...this.files].filter((f) => (f.startsWith(PAGES + '/') || f.startsWith(DATABASES + '/')) && !/\.(md|json)$/i.test(f)
+            && !baseOf(f).startsWith('.') && !f.endsWith('.nook-tmp') && !conflictOriginal(f) && !own.some((d) => f.toLowerCase().startsWith(d)));
+        if (!loose.length)
+            return [];
+        const texts = [];
+        for (const p of this.pages.values())
+            texts.push(serializePage(p.blocks), p.icon ?? '', p.cover ?? '');
+        for (const d of this.dbs.values()) {
+            texts.push(JSON.stringify(d.schema), JSON.stringify(d.views));
+            for (const r of d.rows)
+                texts.push(JSON.stringify(r));
+        }
+        for (const v of this.cache.values())
+            if (v)
+                texts.push(v);
+        for (const dir of [this.commentsDir, TRASH_DIR]) {
+            try {
+                if (this.storage.readAll)
+                    for (const [, t] of await this.storage.readAll(dir, 'json'))
+                        texts.push(t);
+            }
+            catch { /* folder missing */ }
+        }
+        const all = texts.join('\n');
+        // matched by name too (a link can be relative): a file whose name appears anywhere counts as shown
+        const shown = (f) => [f, baseOf(f)].some((x) => [x, encodeURI(x), encodeURIComponent(x), JSON.stringify(x).slice(1, -1)].some((v) => all.includes(v)));
+        return loose.filter((f) => !shown(f)).sort();
+    }
+    /** those files into .workspace/unused/<date> – never deleted; listed in `parked` for the notification */
+    async parkUnused(list) {
+        const files = list ?? await this.looseUnused();
+        if (!files.length || !this.storage.move)
+            return 0;
+        const park = `${UNUSED}/${todayISO()}`;
+        let n = 0;
+        for (const f of files) {
+            const name = baseOf(f), ext = name.match(/\.[^.]+$/)?.[0] ?? '';
+            const to = join(park, uniqueName(name.slice(0, name.length - ext.length), this.takenIn(park), ext));
+            await this.storage.move(f, to);
+            this.files.delete(f);
+            this.files.add(to);
+            this.parked.push(f);
+            n++;
+        }
+        console.info(`Nook: moved ${n} unused file(s) to ${park}`, files);
+        if (n)
+            this.emit();
+        return n;
+    }
     async unusedFiles() {
         const files = [];
         const walk = async (dir, depth) => {
@@ -2601,8 +2612,9 @@ export class Workspace {
         await walk('assets', 0);
         // what already sits in "Unused files" (moved there by Nook: deleted files, leftovers when tidying)
         const parked = [...this.files].filter((f) => f.startsWith(UNUSED + '/') && !baseOf(f).startsWith('.')).sort();
+        const loose = await this.looseUnused();
         if (!files.length)
-            return parked;
+            return [...loose, ...parked];
         const texts = [];
         for (const p of this.pages.values())
             texts.push(serializePage(p.blocks), p.icon ?? '', p.cover ?? '');
@@ -2636,7 +2648,7 @@ export class Workspace {
                 const rel = f.slice('assets/'.length);
                 const name = f.split('/').pop();
                 return ![...variants(f), ...variants(rel), ...variants(name)].some((v) => all.includes(v));
-            }).sort(), ...parked];
+            }).sort(), ...loose, ...parked];
     }
     /** is a file in assets/ used by any page or entry other than `skipFile` (the one it is being removed from)? */
     assetUsedElsewhere(path, skipFile) {
@@ -2666,7 +2678,9 @@ export class Workspace {
     async deleteUnusedFiles(paths) {
         let n = 0;
         for (const p of paths) {
-            if (!p.startsWith('assets/') && !p.startsWith(UNUSED + '/'))
+            if (p.startsWith('.workspace/') && !p.startsWith(UNUSED + '/'))
+                continue;
+            if (/\.(md|json)$/i.test(p))
                 continue;
             await this.storage.remove(p);
             this.files.delete(p);
@@ -2679,7 +2693,7 @@ export class Workspace {
         if (!this.storage.move)
             throw new Error('This storage cannot move files.');
         const base = this.layout2 ? `${UNUSED}/${todayISO()}` : `${APP.workspaceDir}/unused-files/${todayISO()}`;
-        let n = 0;
+        let n = await this.parkUnused(paths.filter((p) => p.startsWith(PAGES + '/') || p.startsWith(DATABASES + '/')));
         for (const p of paths) {
             if (!p.startsWith('assets/'))
                 continue;
