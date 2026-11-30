@@ -709,6 +709,7 @@ export class Workspace {
             if (this.layout2) {
                 await this.saveAdopted().catch((e) => console.warn('names', e));
                 await this.arrange(undefined, true).catch((e) => console.warn('arrange', e));
+                await this.filesFollow().catch((e) => console.warn('files follow', e));
                 await this.parkUnused().catch((e) => console.warn('unused', e));
             }
             await this.relinkFiles().catch((e) => console.warn('relink', e));
@@ -1214,6 +1215,7 @@ export class Workspace {
     async saveKeymap() { await this.write(`${APP.workspaceDir}/keymap.json`, JSON.stringify(this.keymap, null, 2) + '\n', false); }
     /** `history: false` for moves (a rename of the file): Ctrl+Z must never take a page away */
     async savePage(p, history = true) {
+        this.filesFollowSoon(p.file);
         const meta = { id: p.id, title: p.title, icon: p.icon ?? null, cover: p.cover ?? null, parent: p.parent ?? null };
         if (p.coverWidth)
             meta.coverWidth = p.coverWidth;
@@ -2471,6 +2473,7 @@ export class Workspace {
         await this.write(this.rowPath(db, row), formatRow(db, row), opts.history !== false);
         this.rowListeners.forEach((f) => f(db, row));
         this.placeRowSoon(db, row);
+        this.filesFollowSoon(this.rowPath(db, row));
     }
     rowPath(db, row) { return row.file ??= this.newRowFile(db, row); }
     async deleteRow(db, row, opts = {}) {
@@ -2541,6 +2544,64 @@ export class Workspace {
     // ---------- unused files ----------
     // Files in assets/ that no page, entry, template, comment or deleted item (trash) points at any more.
     // Never automatic: on another computer Dropbox may not have synced every page yet.
+    /** pages and entries saved lately, whose files are checked for being in their folder */
+    followQueue = new Set();
+    followTimer = null;
+    following = false;
+    filesFollowSoon(owner) {
+        if (!this.layout2 || this.following || this.arranging)
+            return;
+        this.followQueue.add(owner);
+        if (this.followTimer)
+            clearTimeout(this.followTimer);
+        this.followTimer = setTimeout(() => { this.followTimer = null; const q = [...this.followQueue]; this.followQueue.clear(); void this.filesFollow(q).catch((e) => console.warn('files follow', e)); }, 1500);
+    }
+    /**
+     * A file shown by one page or entry sits in that one's folder: a memo or image whose block was moved to
+     * another page or entry follows it there (its links too). Shown in several places: left where it is.
+     * `owners`: only the files these pages or entries show (after a save); none: every file (on opening).
+     */
+    async filesFollow(owners) {
+        if (!this.layout2 || !this.storage.move || this.following)
+            return 0;
+        const list = [];
+        for (const p of this.pages.values())
+            list.push({ file: p.file, text: serializePage(p.blocks) + '\n' + (p.cover ?? '') + '\n' + (p.icon ?? '') });
+        for (const d of this.dbs.values())
+            if (!d.schema.files)
+                for (const r of d.rows)
+                    list.push({ file: this.rowPath(d, r), text: JSON.stringify(r.values) + '\n' + r.body + '\n' + (r.icon ?? '') });
+        const own = [...this.dbs.values()].filter((d) => d.schema.files).map((d) => (d.dir + '/files/').toLowerCase());
+        const has = (t, f) => t.includes(f) || t.includes(encodeURI(f));
+        const from = owners ? list.filter((o) => owners.includes(o.file)) : list;
+        const cands = [...this.files].filter((f) => (f.startsWith(PAGES + '/') || f.startsWith(DATABASES + '/')) && !/\.(md|json)$/i.test(f)
+            && !baseOf(f).startsWith('.') && !own.some((d) => f.toLowerCase().startsWith(d)) && from.some((o) => has(o.text, f)));
+        let n = 0;
+        this.following = true;
+        try {
+            for (const f of cands) {
+                const users = list.filter((o) => has(o.text, f));
+                if (users.length !== 1)
+                    continue;
+                const u = users[0];
+                const dir = pageFolder(u.file) ?? u.file.replace(/\.md$/i, '');
+                if (dirOf(f) === dir)
+                    continue;
+                const to = this.newFilePath(u.file, baseOf(f));
+                await this.storage.move(f, to);
+                this.files.delete(f);
+                this.files.add(to);
+                await this.repath(f, to);
+                n++;
+            }
+        }
+        finally {
+            this.following = false;
+        }
+        if (n)
+            this.emit();
+        return n;
+    }
     /** loose files in the folders of pages and databases that no page, entry, comment or deleted page shows (a memo
      *  or image whose block was deleted, a file put there by hand). Files of databases of files are their entries. */
     async looseUnused() {
