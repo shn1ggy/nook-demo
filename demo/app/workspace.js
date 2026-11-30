@@ -2671,14 +2671,20 @@ export class Workspace {
         const loose = [...this.files].filter((f) => this.ownedFile(f));
         if (!loose.length)
             return [];
-        const texts = this.owners().map((o) => o.text);
+        const owners = this.owners();
+        const texts = owners.map((o) => o.text);
         for (const d of this.dbs.values())
             texts.push(JSON.stringify(d.schema), JSON.stringify(d.views));
         for (const v of this.cache.values())
             if (v)
                 texts.push(v);
-        // matched by name too (a link can be relative): a file whose name appears anywhere counts as shown
-        const shown = (all, f) => [f, baseOf(f)].some((x) => [x, encodeURI(x), encodeURIComponent(x), JSON.stringify(x).slice(1, -1)].some((v) => all.includes(v)));
+        const vs = (x) => [x, encodeURI(x), encodeURIComponent(x), JSON.stringify(x).slice(1, -1)];
+        // by its path anywhere; by its name alone only from the page or entry whose folder it is in (a relative link) –
+        // two memos of the same name in different folders are not each other's proof
+        const byFolder = new Map();
+        for (const o of owners)
+            byFolder.set(this.folderFor(o.file), o.text + '\n' + (this.cache.get(o.file) ?? ''));
+        const shown = (all, f) => vs(f).some((v) => all.includes(v)) || vs(baseOf(f)).some((v) => (byFolder.get(dirOf(f)) ?? '').includes(v));
         let left = loose.filter((f) => !shown(texts.join('\n'), f));
         if (!left.length)
             return [];
