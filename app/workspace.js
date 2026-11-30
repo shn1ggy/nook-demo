@@ -711,6 +711,7 @@ export class Workspace {
                 await this.arrange(undefined, true).catch((e) => console.warn('arrange', e));
                 await this.filesFollow().catch((e) => console.warn('files follow', e));
                 await this.parkUnused().catch((e) => console.warn('unused', e));
+                await this.unusedReal().catch(() => []);
             }
             await this.relinkFiles().catch((e) => console.warn('relink', e));
         };
@@ -2602,6 +2603,24 @@ export class Workspace {
             this.emit();
         return n;
     }
+    /** what really is in .workspace/unused; names the list of files has there but Dropbox doesn't are dropped */
+    async unusedReal() {
+        const real = [];
+        const walk = async (dir, depth) => { for (const e of await this.storage.list(dir).catch(() => [])) {
+            const p = `${dir}/${e.name}`;
+            if (e.kind === 'dir') {
+                if (depth < 4)
+                    await walk(p, depth + 1);
+            }
+            else if (!e.name.startsWith('.'))
+                real.push(p);
+        } };
+        await walk(UNUSED, 0);
+        for (const f of [...this.files])
+            if (f.startsWith(UNUSED + '/') && !real.includes(f))
+                this.files.delete(f);
+        return real;
+    }
     /** loose files in the folders of pages and databases that no page, entry, comment or deleted page shows (a memo
      *  or image whose block was deleted, a file put there by hand). Files of databases of files are their entries. */
     async looseUnused() {
@@ -2672,7 +2691,8 @@ export class Workspace {
         };
         await walk('assets', 0);
         // what already sits in "Unused files" (moved there by Nook: deleted files, leftovers when tidying)
-        const parked = [...this.files].filter((f) => f.startsWith(UNUSED + '/') && !baseOf(f).startsWith('.')).sort();
+        const real = await this.unusedReal();
+        const parked = real.sort();
         const loose = await this.looseUnused();
         if (!files.length)
             return [...loose, ...parked];
