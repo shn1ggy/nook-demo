@@ -233,6 +233,11 @@ export class Notifications {
             if (this.missing)
                 out.push({ key: `missing:${this.missing}`, kind: 'missing', title: `${this.missing} missing ${this.missing === 1 ? 'file' : 'files'}`, sub: 'Pages and entries point at files that are gone', act: { label: 'Look…', run: () => window.dispatchEvent(new CustomEvent('nook-open-settings', { detail: 'files' })) } });
         }
+        const pk = this.ws.parked;
+        if (pk.length) {
+            const names = pk.map((f) => f.split('/').pop() ?? f);
+            out.push({ key: `parked:${pk.length}:${pk[0]}`, kind: 'missing', title: `Moved ${pk.length} unused ${pk.length === 1 ? 'file' : 'files'}`, sub: `Nothing showed ${names.length === 1 ? 'it' : 'them'} · now in .workspace/unused: ${names.join(', ')}`, act: { label: 'OK', run: () => { this.ws.parked = []; this.paint(); } } });
+        }
         return out;
     }
     upcoming(days = 7) {

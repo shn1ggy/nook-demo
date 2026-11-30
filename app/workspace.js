@@ -233,6 +233,8 @@ export class Workspace {
     applying = false;
     /** every file of the workspace (text and others) – for the folders' contents and free names */
     files = new Set();
+    /** files nothing showed, moved into .workspace/unused when the workspace opened (for the notification) */
+    parked = [];
     get layout2() { return this.meta.layout === 2; }
     /** pages whose parent follows from where their folder is now (moved in Finder): saved by arrange() */
     placeChanged = new Set();
@@ -1923,6 +1925,51 @@ export class Workspace {
                 progress?.(`Files · moving ${moves.length.toLocaleString()}`);
                 await this.flushMoves();
                 n += moves.length;
+            }
+            // 5b. loose files in the folders of pages and databases that no page, entry, comment or deleted page shows
+            // (a memo or image whose block was deleted): into .workspace/unused/<date>, never deleted. Files of
+            // databases of files are their entries, so they stay.
+            progress?.('Files');
+            const own = [...this.dbs.values()].filter((d) => d.schema.files).map((d) => (d.dir + '/files/').toLowerCase());
+            const loose = [...this.files].filter((f) => (f.startsWith(PAGES + '/') || f.startsWith(DATABASES + '/')) && !/\.(md|json)$/i.test(f)
+                && !baseOf(f).startsWith('.') && !f.endsWith('.nook-tmp') && !conflictOriginal(f) && !own.some((d) => f.toLowerCase().startsWith(d)));
+            if (loose.length) {
+                const texts = [];
+                for (const p of this.pages.values())
+                    texts.push(serializePage(p.blocks), p.icon ?? '', p.cover ?? '');
+                for (const d of this.dbs.values()) {
+                    texts.push(JSON.stringify(d.schema), JSON.stringify(d.views));
+                    for (const r of d.rows)
+                        texts.push(JSON.stringify(r));
+                }
+                for (const v of this.cache.values())
+                    if (v)
+                        texts.push(v);
+                for (const dir of [this.commentsDir, TRASH_DIR]) {
+                    try {
+                        if (this.storage.readAll)
+                            for (const [, t] of await this.storage.readAll(dir, 'json'))
+                                texts.push(t);
+                        else
+                            continue;
+                    }
+                    catch { /* folder missing */ }
+                }
+                const all = texts.join('\n');
+                // matched by name too (a link can be relative): a file whose name appears anywhere counts as shown
+                const shown = (f) => [f, baseOf(f)].some((x) => [x, encodeURI(x), encodeURIComponent(x), JSON.stringify(x).slice(1, -1)].some((v) => all.includes(v)));
+                const park = `${UNUSED}/${todayISO()}`;
+                for (const f of loose) {
+                    if (shown(f))
+                        continue;
+                    const name = baseOf(f), ext = name.match(/\.[^.]+$/)?.[0] ?? '';
+                    const to = join(park, uniqueName(name.slice(0, name.length - ext.length), this.takenIn(park), ext));
+                    this.files.add(to);
+                    await this.moveNow([[f, to]]);
+                    this.rebase(f, to);
+                    this.parked.push(f);
+                    n++;
+                }
             }
             await this.flushMoves();
             // 6. links to files that aren't where they were (a folder moved in Finder): the file of that name next to the page
