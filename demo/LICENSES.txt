@@ -1,0 +1,5 @@
+Nook uses these, with thanks:
+
+Geist and Geist Mono – fonts by Vercel – SIL Open Font License 1.1
+Rubik and Roboto (in PDFs) – Google Fonts – SIL Open Font License 1.1 (fonts/Rubik-OFL.txt, fonts/Roboto-OFL.txt)
+Icons in the style of Lucide – ISC License – Copyright (c) Lucide Contributors
