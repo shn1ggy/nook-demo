@@ -3,7 +3,7 @@
 // is asked first, the kept copy is used only when it doesn't answer in time.
 // one cache per build: a new build is kept completely before it takes over (an update cut off half-way never
 // replaces a working one), and the build before stays until no open tab uses it any more
-const BUILD = 'dac9dc13c662';
+const BUILD = '8a82acc548cd';
 const CACHE = 'nook-app-' + BUILD;
 self.addEventListener('install', (e) => {
   // every file of the app at once (files.json), not only the ones a visit happened to load: parts that load on demand
@@ -28,10 +28,10 @@ self.addEventListener('install', (e) => {
 });
 self.addEventListener('activate', (e) => e.waitUntil((async () => {
   await self.clients.claim();
-  // older builds go once no tab is left that started with them (only this build and the one before are kept)
+  // the build before stays: a tab that is still open on it loads its parts from there (import, export … load when first
+  // used – the site only has the new build's). Anything older goes. (caches.keys() lists them oldest first.)
   const names = (await caches.keys()).filter((n) => n.startsWith('nook-app') && n !== CACHE);
-  const keep = (await self.clients.matchAll({ type: 'window' })).length > 1 ? 1 : 0;
-  for (const n of names.slice(0, Math.max(0, names.length - keep))) await caches.delete(n);
+  for (const n of names.slice(0, Math.max(0, names.length - 1))) await caches.delete(n);
 })()));
 self.addEventListener('fetch', (e) => {
   const req = e.request;
