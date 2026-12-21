@@ -3,7 +3,7 @@
 // is asked first, the kept copy is used only when it doesn't answer in time.
 // one cache per build: a new build is kept completely before it takes over (an update cut off half-way never
 // replaces a working one), and the build before stays until no open tab uses it any more
-const BUILD = 'aede962d8800';
+const BUILD = '6eecf7b89925';
 const CACHE = 'nook-app-' + BUILD;
 self.addEventListener('install', (e) => {
   // every file of the app at once (files.json), not only the ones a visit happened to load: parts that load on demand
